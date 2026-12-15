@@ -138,6 +138,15 @@ describe("paiement par Stripe Checkout", () => {
     assert.equal((await checkout("ABCD2345")).statusCode, 409);
   });
 
+  test("route interne : l'état du paiement sans e-mail", async () => {
+    const internal = (ref) => app.inject({ url: `/internal/bookings/${ref}` }).then((r) => r.json().status);
+    assert.equal(await internal("abcd2345"), "UNPAID");
+    await checkout("ABCD2345");
+    stripe.pay("cs_test_1");
+    await state("ABCD2345");
+    assert.equal(await internal("ABCD2345"), "PAID");
+  });
+
   test("une session expirée laisse la réservation à payer", async () => {
     await checkout("ABCD2345");
     stripe.sessions.get("cs_test_1").expired = true;

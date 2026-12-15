@@ -7,10 +7,11 @@ Un projet Terraform par application, chacun avec son propre state : on peut dép
 | `catalog-db` | PostgreSQL (StatefulSet, volume de 5 Gi) | interne, joignable par `catalog-service` seulement |
 | `catalog-service` | Service catalogue, port 8081 | interne, joignable par `api-gateway` et `booking-service` |
 | `booking-db` | PostgreSQL des réservations (StatefulSet, volume de 5 Gi) | interne, joignable par `booking-service` seulement |
-| `booking-service` | Service de réservation, port 8082 | interne, joignable par `api-gateway` et `payment-service` |
+| `booking-service` | Service de réservation, port 8082 | interne, joignable par `api-gateway`, `payment-service` et `ticket` |
 | `payment-db` | PostgreSQL des paiements (StatefulSet, volume de 5 Gi) | interne, joignable par `payment-service` seulement |
-| `payment-service` | Service de paiement Node.js (Stripe en mode test), port 8083 | interne, joignable par `api-gateway` seulement |
+| `payment-service` | Service de paiement Node.js (Stripe en mode test), port 8083 | interne, joignable par `api-gateway` et `ticket` |
 | `notification-service` | Service de notifications Python, port 8084 | interne, joignable par `booking-service` et `payment-service` |
+| `ticket-function` | Fonction Knative des billets (QR code), port 8080, éteinte au repos | interne au cluster, `http://ticket.billetterie.svc.cluster.local` |
 | `mailpit` | Boîte e-mail de test (SMTP 1025, interface web 8025) | Ingress `http://mail.billetterie.local` |
 | `api-gateway` | API gateway, port 8080 | Ingress `http://<host>/api` |
 | `web` | Front Next.js, port 3000 | Ingress `http://<host>/` |
@@ -23,6 +24,7 @@ Les projets ne se lisent pas les uns les autres : ils se trouvent par les noms K
 
 1. Le cluster préparé par le playbook Ansible, qui installe aussi ce dont les applications ont besoin :
    StorageClass `local-path` par défaut, Traefik comme contrôleur Ingress (port 30080 des nœuds),
+   Knative Serving avec Kourier pour la fonction des billets,
    un registre d'images sur le master (`192.168.253.11:5000`) et le namespace `billetterie`.
 
    ```sh
@@ -42,7 +44,7 @@ Les projets ne se lisent pas les uns les autres : ils se trouvent par les noms K
 Depuis la racine du dépôt, dans l'ordre des dépendances, la base d'abord :
 
 ```powershell
-foreach ($app in "catalog-db", "catalog-service", "booking-db", "booking-service", "mailpit", "notification-service", "payment-db", "payment-service", "api-gateway", "web") {
+foreach ($app in "catalog-db", "catalog-service", "booking-db", "booking-service", "mailpit", "notification-service", "payment-db", "payment-service", "ticket-function", "api-gateway", "web") {
   terraform -chdir="billetterie/terraform/$app" init
   terraform -chdir="billetterie/terraform/$app" apply
 }
@@ -75,6 +77,17 @@ terraform -chdir=billetterie/terraform/web apply -var image=ghcr.io/obylon/bille
 ```
 
 Les images restent privées après leur première publication : les passer en public (sur GitHub, Packages, l'image, Package settings, Change visibility), ou créer un Secret `docker-registry` dans le namespace et le donner à la variable `image_pull_secret`.
+
+## Fonction Knative des billets
+
+`ticket-function` déclare un Service Knative (`serving.knative.dev/v1`) : Knative démarre la fonction à la première requête et l'éteint après une minute sans appel. `min_scale = 1` dans `terraform.tfvars` garde une instance allumée. Pour la voir s'allumer et s'éteindre :
+
+```powershell
+kubectl -n billetterie get ksvc ticket
+kubectl -n billetterie get pods -l app=ticket -w
+```
+
+Knative doit être installé avant le premier `apply` de ce projet (rôle Ansible `knative`, lancé par `site.yml`).
 
 ## Paiement Stripe et e-mails
 

@@ -35,6 +35,6 @@ module "app" {
     memory_limit   = "512Mi"
   }
 
-  # La gateway, et le service de paiement qui vérifie les réservations.
-  allowed_from = ["api-gateway", "payment-service"]
+  # La gateway, le service de paiement et la fonction des billets, qui vérifient les réservations.
+  allowed_from = ["api-gateway", "payment-service", "ticket"]
 }

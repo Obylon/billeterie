@@ -27,3 +27,9 @@
   become: yes
   roles:
     - addons
+
+- name: Installer Knative pour les fonctions (billet avec QR code)
+  hosts: masters
+  become: yes
+  roles:
+    - knative

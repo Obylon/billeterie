@@ -104,6 +104,17 @@ services:
     depends_on:
       mailpit: { condition: service_healthy }
 
+  # Billet avec QR code. Fonction Knative sur le cluster ; ici, un simple conteneur.
+  ticket-function:
+    image: ghcr.io/obylon/billeterie/ticket-function:${TAG:-latest}
+    build: services/ticket-function
+    environment:
+      BOOKING_URL: http://booking-service:8082
+      PAYMENT_URL: http://payment-service:8083
+      SITE_URL: http://localhost:3000
+      TICKET_SECRET: secret-de-developpement
+    ports: ["127.0.0.1:8085:8080"]
+
   mailpit:
     image: axllent/mailpit:v1.35
     ports: ["127.0.0.1:8025:8025"]
@@ -119,11 +130,13 @@ services:
       CATALOG_URL: http://catalog-service:8081
       BOOKING_URL: http://booking-service:8082
       PAYMENT_URL: http://payment-service:8083
+      TICKET_URL: http://ticket-function:8080
     ports: ["127.0.0.1:8080:8080"]
     depends_on:
       catalog-service: { condition: service_healthy }
       booking-service: { condition: service_healthy }
       payment-service: { condition: service_healthy }
+      ticket-function: { condition: service_started }
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/actuator/health/readiness"]
       interval: 5s

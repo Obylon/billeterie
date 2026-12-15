@@ -110,3 +110,32 @@ export const startCheckout = (reference: string, email: string) =>
   call<{ url: string }>(`/payment/bookings/${ref(reference)}/checkout`, json({ email: email.trim() }));
 export const refundPayment = (reference: string, email: string) =>
   call<Payment>(`/payment/bookings/${ref(reference)}/refund`, json({ email: email.trim() }));
+
+export type Ticket = {
+  reference: string;
+  token: string;
+  checkUrl: string;
+  qrSvg: string;
+  seats: number;
+  paymentStatus: Payment["status"] | "UNKNOWN";
+};
+
+export type TicketCheck =
+  | { valid: false; reason: string }
+  | {
+      valid: true;
+      reference: string;
+      customerName: string;
+      eventTitle: string;
+      eventSlug: string;
+      startsAt: string;
+      venue: string;
+      city: string;
+      seats: number;
+      totalCents: number;
+      paymentStatus: Payment["status"] | "UNKNOWN";
+    };
+
+export const getTicket = (reference: string, email: string) =>
+  call<Ticket>(`/ticket/bookings/${ref(reference)}?email=${mail(email)}`);
+export const checkTicket = (token: string) => call<TicketCheck>(`/ticket/check/${encodeURIComponent(token)}`);

@@ -15,6 +15,7 @@ module "app" {
     CATALOG_URL     = var.catalog_url
     BOOKING_URL     = var.booking_url
     PAYMENT_URL     = var.payment_url
+    TICKET_URL      = var.ticket_url
     ALLOWED_ORIGINS = "http://${var.host},https://${var.host}"
   }
 

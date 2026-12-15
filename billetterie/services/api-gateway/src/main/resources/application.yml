@@ -45,6 +45,13 @@ spring:
               predicates:
                 - Path=/api/payment/**
                 - Method=GET,POST
+            # Billets : fonction Knative, lecture seule. L'en-tête Host prend le nom du service Knative,
+            # ce dont Kourier a besoin pour trouver la fonction.
+            - id: ticket
+              uri: ${TICKET_URL:http://localhost:8085}
+              predicates:
+                - Path=/api/ticket/**
+                - Method=GET
 
 management:
   endpoints:

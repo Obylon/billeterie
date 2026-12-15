@@ -59,3 +59,9 @@ variable "payment_url" {
   type    = string
   default = "http://payment-service:8083"
 }
+
+variable "ticket_url" {
+  description = "Fonction Knative des billets (projet ticket-function)."
+  type        = string
+  default     = "http://ticket.billetterie.svc.cluster.local"
+}

@@ -623,6 +623,49 @@ h1 em, h2 em {
 .pay { display: grid; justify-items: start; gap: 0.75rem; }
 .pay-note { max-width: 40em; color: var(--muted); font-size: 0.9375rem; }
 .pay-note code { color: var(--cream); font-size: 0.95em; white-space: nowrap; }
+.pass-qr { display: block; width: 8.5rem; margin-bottom: 0.4rem; padding: 0.35rem; border-radius: 10px; background: #fff; }
+.pass-qr img { display: block; width: 100%; height: auto; }
+
+/* Contrôle à l'entrée : lisible d'un coup d'œil, sur un téléphone. */
+.check {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 1rem;
+  min-height: 90svh;
+  padding: 6rem var(--gutter) 3rem;
+  text-align: center;
+}
+.check-icon {
+  display: grid;
+  place-items: center;
+  width: 6rem;
+  height: 6rem;
+  border-radius: 50%;
+  font-size: 3rem;
+  font-weight: 700;
+}
+.check-verdict { font: 450 clamp(2.25rem, 8vw, 3.5rem)/1 var(--serif); }
+.check-valid .check-icon { background: #2f9e62; color: #fff; }
+.check-valid .check-verdict { color: #6fdc9d; }
+.check-invalid .check-icon { background: #c23b3f; color: #fff; }
+.check-invalid .check-verdict { color: #ff8f8a; }
+.check-reason { max-width: 28rem; color: var(--muted); font-size: 1.15rem; }
+.check h1 { margin-top: 0.5rem; font-size: clamp(1.6rem, 5vw, 2.5rem); }
+.check-details {
+  display: grid;
+  gap: 0.5rem;
+  width: min(100%, 26rem);
+  padding: 1.25rem 1.5rem;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: color-mix(in oklab, var(--night-2) 85%, transparent);
+  text-align: left;
+}
+.check-details div { display: flex; justify-content: space-between; gap: 1rem; }
+.check-details dt { color: var(--muted); }
+.check-details dd { font-weight: 600; text-align: right; }
+.check-due dd { color: var(--gold); }
 .pass-cancelled .pass-body, .pass-cancelled .pass-media { filter: grayscale(1); opacity: 0.6; }
 .book-actions { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
 .cancel { display: grid; gap: 0.75rem; justify-items: end; }

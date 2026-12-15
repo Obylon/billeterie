@@ -101,6 +101,11 @@ class BookingApiTest {
                 .andExpect(jsonPath("$.customerName", is("Ada Martin")));
         mvc.perform(get("/api/booking/bookings/{ref}", reference).param("email", "autre@example.org"))
                 .andExpect(status().isNotFound());
+        // Route interne du contrôle des billets : sans e-mail.
+        mvc.perform(get("/internal/bookings/{ref}", reference.toLowerCase()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.customerName", is("Ada Martin")));
+        mvc.perform(get("/internal/bookings/{ref}", "INCONNU2")).andExpect(status().isNotFound());
         mvc.perform(get("/api/booking/performances/{id}/availability", performance))
                 .andExpect(jsonPath("$.remaining", is(1)));
     }

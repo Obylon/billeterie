@@ -22,6 +22,7 @@ class GatewayRoutingTest {
     private static final HttpServer CATALOG = echo("catalog");
     private static final HttpServer BOOKING = echo("booking");
     private static final HttpServer PAYMENT = echo("payment");
+    private static final HttpServer TICKET = echo("ticket");
 
     @Autowired
     WebTestClient client;
@@ -31,6 +32,7 @@ class GatewayRoutingTest {
         registry.add("CATALOG_URL", () -> "http://localhost:" + CATALOG.getAddress().getPort());
         registry.add("BOOKING_URL", () -> "http://localhost:" + BOOKING.getAddress().getPort());
         registry.add("PAYMENT_URL", () -> "http://localhost:" + PAYMENT.getAddress().getPort());
+        registry.add("TICKET_URL", () -> "http://localhost:" + TICKET.getAddress().getPort());
     }
 
     @AfterAll
@@ -38,6 +40,7 @@ class GatewayRoutingTest {
         CATALOG.stop(0);
         BOOKING.stop(0);
         PAYMENT.stop(0);
+        TICKET.stop(0);
     }
 
     @Test
@@ -58,6 +61,8 @@ class GatewayRoutingTest {
                 .expectBody(String.class).isEqualTo("payment POST /api/payment/bookings/ABCD2345/checkout");
         client.delete().uri("/api/payment/bookings/ABCD2345").exchange()
                 .expectStatus().isNotFound();
+        client.get().uri("/api/ticket/check/ABCD2345.sig").exchange()
+                .expectBody(String.class).isEqualTo("ticket GET /api/ticket/check/ABCD2345.sig");
     }
 
     @Test

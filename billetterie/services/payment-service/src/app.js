@@ -121,6 +121,14 @@ export function buildApp({ pool, bookings, notifications, gateway, siteUrl, now 
     },
   );
 
+  // Pour les services du cluster (contrôle des billets) : l'état sans e-mail ni appel à Stripe.
+  // La gateway ne route que /api/payment/**, et la NetworkPolicy limite qui joint ce service.
+  app.get("/internal/bookings/:reference", { schema: { params } }, async (request) => {
+    const ref = request.params.reference.toUpperCase();
+    const { status } = view({ reference: ref, totalCents: 0 }, await rows(ref));
+    return { reference: ref, status };
+  });
+
   // Ouvre une session Stripe Checkout : le client paie sur la page de Stripe, jamais sur notre site.
   app.post("/api/payment/bookings/:reference/checkout", { schema: { params, body: emailBody } }, async (request) => {
     const stripe = requireGateway();

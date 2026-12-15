@@ -91,6 +91,16 @@ public class BookingService {
         return owned(repository.find(reference), email).view();
     }
 
+    /**
+     * La réservation sans vérifier l'e-mail : pour le contrôle des billets à l'entrée (fonction ticket).
+     * Servie sous /internal, que la gateway n'expose pas.
+     */
+    public BookingView findForCheck(String reference) {
+        return repository.find(reference)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Réservation introuvable"))
+                .view();
+    }
+
     /** Annule et rend les places. Annuler une réservation déjà annulée ne change rien. */
     public BookingView cancel(String reference, String email) {
         boolean[] cancelledNow = {false};

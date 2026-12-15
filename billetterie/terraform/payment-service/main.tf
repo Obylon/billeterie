@@ -45,6 +45,6 @@ module "app" {
     memory_limit   = "192Mi"
   }
 
-  # Seule la gateway parle au service de paiement.
-  allowed_from = ["api-gateway"]
+  # La gateway, et la fonction des billets qui lit l'état du paiement.
+  allowed_from = ["api-gateway", "ticket"]
 }

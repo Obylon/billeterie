@@ -12,3 +12,6 @@ traefik_chart_version: "43.3.0"
 ingress_http_port: 30080
 ingress_https_port: 30443
 app_namespace: "billetterie"
+
+# Knative Serving et Kourier (rôle knative), pour la fonction des billets
+knative_version: "1.24.2"

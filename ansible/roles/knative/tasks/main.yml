@@ -1,0 +1,59 @@
+# Knative Serving : exécute les fonctions (billet avec QR code), éteintes quand personne ne les appelle.
+# Réseau des fonctions : Kourier. Les fonctions de la billetterie restent internes au cluster.
+
+- name: Installer les CRD de Knative Serving {{ knative_version }}
+  become_user: vagrant
+  shell: kubectl apply -f https://github.com/knative/serving/releases/download/knative-v{{ knative_version }}/serving-crds.yaml
+  register: knative_crds
+  changed_when: "'created' in knative_crds.stdout or 'configured' in knative_crds.stdout"
+
+- name: Attendre que les CRD soient prêtes
+  become_user: vagrant
+  shell: kubectl wait --for=condition=Established crd --all --timeout=120s
+  changed_when: false
+
+- name: Installer Knative Serving
+  become_user: vagrant
+  shell: kubectl apply -f https://github.com/knative/serving/releases/download/knative-v{{ knative_version }}/serving-core.yaml
+  register: knative_core
+  changed_when: "'created' in knative_core.stdout or 'configured' in knative_core.stdout"
+
+- name: Installer Kourier, le réseau des fonctions
+  become_user: vagrant
+  shell: kubectl apply -f https://github.com/knative-extensions/net-kourier/releases/download/knative-v{{ knative_version }}/kourier.yaml
+  register: kourier
+  changed_when: "'created' in kourier.stdout or 'configured' in kourier.stdout"
+
+- name: Utiliser Kourier pour Knative
+  become_user: vagrant
+  shell: >
+    kubectl patch configmap config-network -n knative-serving --type merge
+    -p '{"data":{"ingress-class":"kourier.ingress.networking.knative.dev"}}'
+  register: network
+  changed_when: "'no change' not in network.stdout"
+
+# Knative lit l'empreinte (digest) des images dans leur registre ; le registre du master est en HTTP :
+# il faut lui dire de ne pas le faire pour celui-là.
+- name: Ne pas résoudre les tags du registre HTTP du master
+  become_user: vagrant
+  shell: >
+    kubectl patch configmap config-deployment -n knative-serving --type merge
+    -p '{"data":{"registries-skipping-tag-resolving":"kind.local,ko.local,dev.local,{{ registry }}"}}'
+  register: deployment_config
+  changed_when: "'no change' not in deployment_config.stdout"
+
+# Pas de load balancer sur un cluster Vagrant : Kourier en NodePort plutôt qu'en attente d'une IP.
+- name: Exposer Kourier en NodePort
+  become_user: vagrant
+  shell: >
+    kubectl patch service kourier -n kourier-system
+    -p '{"spec":{"type":"NodePort"}}'
+  register: kourier_service
+  changed_when: "'no change' not in kourier_service.stdout"
+
+- name: Attendre que Knative et Kourier soient prêts
+  become_user: vagrant
+  shell: |
+    kubectl wait deployment --all -n knative-serving --for=condition=Available --timeout=300s
+    kubectl wait deployment --all -n kourier-system --for=condition=Available --timeout=300s
+  changed_when: false

@@ -1,0 +1,5 @@
+# Copier en terraform.tfvars (ignoré par git) et adapter.
+# kube_context = "kubernetes-admin@kubernetes"
+image = "192.168.253.11:5000/billetterie/ticket-function:0.1.0"
+# image      = "ghcr.io/obylon/billeterie/ticket-function:latest"
+# min_scale  = 1   # garder une instance allumée : pas de démarrage à froid
