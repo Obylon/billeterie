@@ -1,0 +1,40 @@
+server:
+  port: 8080
+  shutdown: graceful
+
+spring:
+  application:
+    name: api-gateway
+  cloud:
+    gateway:
+      server:
+        webflux:
+          httpclient:
+            connect-timeout: 2000
+            response-timeout: 10s
+          globalcors:
+            cors-configurations:
+              "[/api/**]":
+                allowed-origins: ${ALLOWED_ORIGINS:http://localhost:3000}
+                allowed-methods: GET
+          routes:
+            # Un bloc par service : /api/catalog/** aujourd'hui, /api/booking/** demain.
+            - id: catalog
+              uri: ${CATALOG_URL:http://localhost:8081}
+              predicates:
+                - Path=/api/catalog/**
+                - Method=GET
+              filters:
+                - name: Retry
+                  args:
+                    retries: 2
+                    methods: GET
+                    backoff:
+                      firstBackoff: 50ms
+                      maxBackoff: 500ms
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

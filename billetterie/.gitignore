@@ -1,0 +1,10 @@
+target/
+node_modules/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+.env
+k8s/secret.env
+.idea/
+.vscode/
+.DS_Store

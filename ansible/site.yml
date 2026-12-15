@@ -1,0 +1,17 @@
+- name: Préparer toutes les VMs
+  hosts: cluster
+  become: yes
+  roles:
+    - common
+
+- name: Configurer le MASTER
+  hosts: masters
+  become: yes
+  roles:
+    - master
+
+- name: Joindre les WORKERS au cluster
+  hosts: workers
+  become: yes
+  roles:
+    - worker

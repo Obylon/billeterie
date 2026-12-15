@@ -1,0 +1,41 @@
+- name: Initialiser le cluster (kubeadm init)
+  shell: kubeadm init --apiserver-advertise-address={{ master_ip }} --pod-network-cidr={{ pod_network_cidr }}
+  args:
+    creates: /etc/kubernetes/admin.conf
+
+- name: Créer ~/.kube pour vagrant
+  file:
+    path: /home/vagrant/.kube
+    state: directory
+    owner: vagrant
+    group: vagrant
+
+- name: Copier admin.conf pour l'utilisateur vagrant
+  copy:
+    src: /etc/kubernetes/admin.conf
+    dest: /home/vagrant/.kube/config
+    owner: vagrant
+    group: vagrant
+    remote_src: yes
+
+- name: Installer Flannel (CNI) v0.28.5 (URL release, pas master)
+  become_user: vagrant
+  shell: |
+    kubectl apply -f https://github.com/flannel-io/flannel/releases/download/v0.28.5/kube-flannel.yml
+  args:
+    creates: /home/vagrant/.flannel-installed
+
+- name: Marquer Flannel installé
+  file:
+    path: /home/vagrant/.flannel-installed
+    state: touch
+
+- name: Générer la commande de join pour les workers
+  shell: kubeadm token create --print-join-command
+  register: join_command
+  changed_when: false
+
+- name: Publier la commande de join en mémoire Ansible
+  add_host:
+    name: JOIN_HOST
+    join_cmd: "{{ join_command.stdout }}"

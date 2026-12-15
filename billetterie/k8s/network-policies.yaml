@@ -1,0 +1,28 @@
+# Seul le catalogue parle à sa base, et seule la gateway parle au catalogue.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: catalog-db
+spec:
+  podSelector:
+    matchLabels: { app: catalog-db }
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app: catalog-service }
+      ports:
+        - port: 5432
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: catalog-service
+spec:
+  podSelector:
+    matchLabels: { app: catalog-service }
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app: api-gateway }
+      ports:
+        - port: 8081

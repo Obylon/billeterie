@@ -1,0 +1,64 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: catalog-service
+spec:
+  selector: { app: catalog-service }
+  ports:
+    - port: 8081
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: catalog-service
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: catalog-service }
+  template:
+    metadata:
+      labels: { app: catalog-service }
+    spec:
+      automountServiceAccountToken: false
+      # Évite les variables d'environnement héritées des Services du namespace.
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: catalog-service
+          image: catalog-service
+          env:
+            - { name: DB_URL, value: "jdbc:postgresql://catalog-db:5432/catalog" }
+            - { name: DB_USER, value: "catalog" }
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: catalog-db, key: POSTGRES_PASSWORD }
+            # Décommenter pour démarrer avec un catalogue vide :
+            # - { name: FLYWAY_LOCATIONS, value: "classpath:db/migration" }
+          ports:
+            - containerPort: 8081
+          startupProbe:
+            httpGet: { path: /actuator/health/liveness, port: 8081 }
+            periodSeconds: 3
+            failureThreshold: 60
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: 8081 }
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: 8081 }
+            timeoutSeconds: 3
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 200m, memory: 384Mi }
+            limits: { memory: 512Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: {}

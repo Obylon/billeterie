@@ -1,0 +1,4 @@
+- name: Rejoindre le cluster
+  shell: "{{ hostvars['JOIN_HOST']['join_cmd'] }}"
+  args:
+    creates: /etc/kubernetes/kubelet.conf

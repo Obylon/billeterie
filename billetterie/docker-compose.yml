@@ -1,0 +1,52 @@
+name: billetterie
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: catalog
+      POSTGRES_USER: catalog
+      POSTGRES_PASSWORD: catalog
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: ["postgres:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "catalog"]
+      interval: 5s
+      retries: 10
+
+  catalog-service:
+    build: services/catalog-service
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/catalog
+    ports: ["127.0.0.1:8081:8081"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8081/actuator/health/readiness"]
+      interval: 5s
+      start_period: 40s
+      retries: 10
+
+  api-gateway:
+    build: services/api-gateway
+    environment:
+      CATALOG_URL: http://catalog-service:8081
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on:
+      catalog-service: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/actuator/health/readiness"]
+      interval: 5s
+      start_period: 40s
+      retries: 10
+
+  web:
+    build: apps/web
+    environment:
+      API_URL: http://api-gateway:8080
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on:
+      api-gateway: { condition: service_healthy }
+
+volumes:
+  postgres:
