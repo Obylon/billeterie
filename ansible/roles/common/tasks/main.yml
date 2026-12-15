@@ -113,3 +113,18 @@
 
 - name: Hold sur les paquets Kubernetes
   shell: apt-mark hold kubelet kubeadm kubectl
+
+# Sans ça, kubelet prend l'adresse DHCP de VMware (192.168.253.1xx), qui peut changer au redémarrage du PC.
+# Chaque nœud s'annonce donc avec son adresse fixe de l'inventaire (192.168.253.11, .12, .13).
+- name: Fixer l'adresse du nœud pour kubelet
+  copy:
+    dest: /etc/default/kubelet
+    content: "KUBELET_EXTRA_ARGS=--node-ip={{ ansible_host }}\n"
+  register: kubelet_node_ip
+
+- name: Redémarrer kubelet si l'adresse du nœud a changé
+  systemd:
+    name: kubelet
+    state: restarted
+  # Avant kubeadm, kubelet redémarre en boucle de toute façon : le relancer ne gêne rien.
+  when: kubelet_node_ip.changed
