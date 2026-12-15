@@ -2,6 +2,7 @@ package fr.billetterie.booking;
 
 import java.security.SecureRandom;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -9,9 +10,12 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
@@ -29,6 +33,8 @@ import fr.billetterie.booking.CatalogClient.PriceTier;
 @Service
 public class BookingService {
 
+    private static final Logger log = LoggerFactory.getLogger(BookingService.class);
+
     /** Sans 0/O ni 1/I/L : une référence se lit et se dicte sans ambiguïté. */
     private static final char[] REFERENCE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789".toCharArray();
     private static final int REFERENCE_LENGTH = 8;
@@ -39,16 +45,26 @@ public class BookingService {
     private final NotificationClient notifications;
     private final Clock clock;
     private final int maxTickets;
+    private final Duration hold;
+    private final Duration grace;
     private final SecureRandom random = new SecureRandom();
 
+    /**
+     * @param hold durée pendant laquelle les places sont bloquées pour laisser le temps de payer
+     * @param grace délai ajouté avant de remettre les places en vente : un paiement validé à la
+     *        dernière seconde chez Stripe a le temps d'être confirmé par le service de paiement
+     */
     public BookingService(BookingRepository repository, CatalogClient catalog, TransactionTemplate transaction,
-            NotificationClient notifications, Clock clock, @Value("${booking.max-tickets}") int maxTickets) {
+            NotificationClient notifications, Clock clock, @Value("${booking.max-tickets}") int maxTickets,
+            @Value("${booking.hold}") Duration hold, @Value("${booking.expiry-grace}") Duration grace) {
         this.repository = repository;
         this.catalog = catalog;
         this.transaction = transaction;
         this.notifications = notifications;
         this.clock = clock;
         this.maxTickets = maxTickets;
+        this.hold = hold;
+        this.grace = grace;
     }
 
     public BookingView book(BookingRequest request) {
@@ -82,11 +98,56 @@ public class BookingService {
                         ? "Complet"
                         : "Plus assez de places : " + remaining + " restante" + (remaining > 1 ? "s" : ""));
             }
-            return insertWithUniqueReference(summary, name, email, phone, total, tickets);
+            OffsetDateTime expiresAt = OffsetDateTime.now(clock).plus(hold);
+            return insertWithUniqueReference(summary, name, email, phone, total, expiresAt, tickets);
         });
-        BookingView booking = repository.find(reference).orElseThrow().view();
-        notifications.bookingConfirmed(booking, email);
-        return booking;
+        // Pas d'e-mail ici : les places sont seulement bloquées. Il part quand le paiement confirme la réservation.
+        return repository.find(reference).orElseThrow().view();
+    }
+
+    /**
+     * Confirme une réservation payée (appelé par le service de paiement). Confirmer deux fois ne change rien.
+     * Refusée (409) si la réservation est annulée ou si ses places ont déjà été remises en vente :
+     * le service de paiement rembourse alors le client.
+     */
+    public BookingView confirm(String reference) {
+        boolean[] confirmedNow = {false};
+        String[] email = {null};
+        BookingView confirmed = transaction.execute(status -> {
+            BookingRepository.Stored booking = repository.findForUpdate(reference)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Réservation introuvable"));
+            switch (booking.view().status()) {
+                case CONFIRMED -> {
+                    return booking.view();
+                }
+                case PENDING -> {
+                    repository.confirm(booking.id(), OffsetDateTime.now(clock));
+                    confirmedNow[0] = true;
+                    email[0] = booking.email();
+                    return repository.find(reference).orElseThrow().view();
+                }
+                case EXPIRED -> throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Délai de paiement dépassé : les places ont été remises en vente");
+                default -> throw new ResponseStatusException(HttpStatus.CONFLICT, "Réservation annulée");
+            }
+        });
+        if (confirmedNow[0]) {
+            notifications.bookingConfirmed(confirmed, email[0]);
+        }
+        return confirmed;
+    }
+
+    /** Remet en vente les places des réservations non payées à temps. Toutes les 10 secondes. */
+    @Scheduled(fixedDelayString = "${booking.expiry-sweep:10s}", initialDelayString = "${booking.expiry-sweep:10s}")
+    public void expireHolds() {
+        OffsetDateTime before = OffsetDateTime.now(clock).minus(grace);
+        List<UUID> expired;
+        do {
+            expired = transaction.execute(status -> repository.expire(before, 100));
+            if (!expired.isEmpty()) {
+                log.info("{} réservation(s) non payée(s) à temps : places remises en vente", expired.size());
+            }
+        } while (expired.size() == 100);
     }
 
     /** La réservation, si l'adresse e-mail est celle de la réservation : la référence seule ne suffit pas. */
@@ -110,7 +171,7 @@ public class BookingService {
         BookingView cancelled = transaction.execute(status -> {
             BookingRepository.Stored booking = owned(repository.findForUpdate(reference), email);
             BookingView view = booking.view();
-            if (view.status() == Status.CANCELLED) {
+            if (view.status() == Status.CANCELLED || view.status() == Status.EXPIRED) {
                 return view;
             }
             OffsetDateTime now = OffsetDateTime.now(clock);
@@ -119,7 +180,8 @@ public class BookingService {
             }
             repository.cancel(booking.id(), now);
             repository.release(view.performance().id(), view.tickets().stream().mapToInt(Ticket::quantity).sum());
-            cancelledNow[0] = true;
+            // Pas d'e-mail pour des places seulement bloquées : le client vient lui-même de les libérer.
+            cancelledNow[0] = view.status() == Status.CONFIRMED;
             return repository.find(reference).orElseThrow().view();
         });
         if (cancelledNow[0]) {
@@ -132,7 +194,7 @@ public class BookingService {
         PerformanceInfo performance = catalog.performance(performanceId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Représentation introuvable"));
         int remaining = Math.max(performance.capacity() - repository.booked(performanceId), 0);
-        return new Availability(performanceId, performance.capacity(), remaining);
+        return new Availability(performanceId, performance.capacity(), remaining, repository.held(performanceId));
     }
 
     /** Regroupe les lignes d'un même tarif et leur donne le prix du catalogue : le client n'envoie jamais de prix. */
@@ -151,11 +213,11 @@ public class BookingService {
     }
 
     private String insertWithUniqueReference(PerformanceSummary performance, String name, String email,
-            String phone, int total, List<Ticket> tickets) {
+            String phone, int total, OffsetDateTime expiresAt, List<Ticket> tickets) {
         for (int attempt = 0; ; attempt++) {
             String reference = newReference();
             try {
-                repository.insert(reference, performance, name, email, phone, total, tickets);
+                repository.insert(reference, performance, name, email, phone, total, expiresAt, tickets);
                 return reference;
             }
             catch (DuplicateKeyException ex) {

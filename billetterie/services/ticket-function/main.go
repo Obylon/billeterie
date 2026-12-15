@@ -56,7 +56,7 @@ func (a App) Ticket(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusNotFound, "Réservation introuvable")
 		return
 	case booking.Status != "CONFIRMED":
-		problem(w, http.StatusConflict, "Réservation annulée : pas de billet")
+		problem(w, http.StatusConflict, notIssued[booking.Status])
 		return
 	}
 
@@ -77,6 +77,13 @@ func (a App) Ticket(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// Pourquoi une réservation n'a pas (ou plus) de billet : seul le paiement confirme une réservation.
+var notIssued = map[string]string{
+	"PENDING":   "Paiement en attente : le billet est émis après le paiement",
+	"EXPIRED":   "Délai de paiement dépassé : places remises en vente",
+	"CANCELLED": "Réservation annulée",
+}
+
 // Check : ce que voit le contrôleur en scannant un billet. Toujours 200 : la réponse dit si le billet est valide.
 func (a App) Check(w http.ResponseWriter, r *http.Request) {
 	invalid := func(reason string) { reply(w, map[string]any{"valid": false, "reason": reason}) }
@@ -95,7 +102,7 @@ func (a App) Check(w http.ResponseWriter, r *http.Request) {
 		invalid("Réservation introuvable")
 		return
 	case booking.Status != "CONFIRMED":
-		invalid("Réservation annulée")
+		invalid(notIssued[booking.Status])
 		return
 	case a.now().After(booking.Performance.StartsAt.Add(4 * time.Hour)):
 		invalid("Représentation terminée")

@@ -495,6 +495,31 @@ h1 em, h2 em {
   font-weight: 600;
 }
 .seats-low { border-color: color-mix(in oklab, var(--cyclo) 60%, transparent); color: var(--cyclo); }
+.seats { display: inline-flex; align-items: center; gap: 0.45rem; }
+.seats-dot { width: 0.45rem; height: 0.45rem; border-radius: 50%; background: currentColor; animation: seats-pulse 2s ease-in-out infinite; }
+.seats-held { font-weight: 500; opacity: 0.8; }
+.dates-when .seats { display: block; margin-top: 0.5rem; padding: 0; border: 0; font-size: 0.8125rem; }
+.dates-when .seats-dot { display: inline-block; margin-right: 0.45rem; vertical-align: 0.1em; }
+.dates-when .seats-held { display: block; }
+.dates-when .seats-sep { display: none; }
+@keyframes seats-pulse { 50% { opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) { .seats-dot { animation: none; } }
+.hold {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 0.4rem 1.25rem;
+  width: fit-content;
+  max-width: 100%;
+  padding: 1rem 1.4rem;
+  border: 1px solid color-mix(in oklab, var(--gold) 55%, transparent);
+  border-radius: 16px;
+  background: color-mix(in oklab, var(--night-2) 85%, transparent);
+}
+.hold p { max-width: 30em; color: var(--muted); font-size: 0.9375rem; }
+.hold strong { color: var(--cream); }
+.countdown { grid-row: span 2; color: var(--gold); font: 450 2.6rem/1 var(--serif); font-variant-numeric: tabular-nums; }
+.countdown-low { color: var(--cyclo); }
 .booking { display: grid; gap: 1.75rem; }
 .booking legend {
   margin-bottom: 0.9rem;

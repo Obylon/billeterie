@@ -4,6 +4,7 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -26,5 +27,11 @@ public class InternalController {
     @GetMapping("/bookings/{reference}")
     public ResponseEntity<BookingView> booking(@PathVariable String reference) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(bookings.findForCheck(reference.toUpperCase()));
+    }
+
+    /** Le paiement est validé chez Stripe : la réservation est confirmée et le billet émis. */
+    @PostMapping("/bookings/{reference}/confirm")
+    public BookingView confirm(@PathVariable String reference) {
+        return bookings.confirm(reference.toUpperCase());
     }
 }

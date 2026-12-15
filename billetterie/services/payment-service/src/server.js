@@ -28,8 +28,12 @@ if (!config.stripeKey) app.log.warn("STRIPE_SECRET_KEY absente : le paiement en 
 await migrate(pool, app.log);
 await app.listen({ host: "0.0.0.0", port: config.port });
 
+// Suit les paiements en cours : confirme ceux faits onglet fermé, ferme les sessions dont le délai est écoulé.
+const sweeper = setInterval(() => app.sweep().catch((error) => app.log.warn({ err: error }, "Suivi des paiements")), 15_000);
+
 for (const signal of ["SIGTERM", "SIGINT"]) {
   process.once(signal, async () => {
+    clearInterval(sweeper);
     await app.close();
     await pool.end();
     process.exit(0);

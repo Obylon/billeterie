@@ -67,8 +67,9 @@ def render(template: str, data: dict, site_url: str) -> Mail:
         tickets = [(f"{t['quantity']} × {t['tier']}", euros(t["quantity"] * t["unitPriceCents"])) for t in data.get("tickets", [])]
         rows = base + tickets + [("Total", euros(data["totalCents"]))]
         title = f"Vos places pour {data['eventTitle']}"
-        paragraphs = [f"Bonjour {name},", "Vos places sont réservées. Vous pouvez payer en ligne depuis votre réservation, ou à la salle."]
-        button = "Voir ma réservation"
+        paragraphs = [f"Bonjour {name},", "Nous avons bien reçu votre paiement : vos places sont confirmées.",
+                      "Votre billet (QR code) est sur votre réservation : présentez-le à l'entrée."]
+        button = "Voir mon billet"
     elif template == "booking-cancelled":
         rows = base
         title = "Réservation annulée"

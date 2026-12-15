@@ -61,7 +61,7 @@ export function BookingForm({ performanceId, prices, max }: Props) {
         </label>
       </fieldset>
 
-      <p className="tiers-note">La réservation bloque vos places. Vous pourrez ensuite payer en ligne avec Stripe, ou à la salle.</p>
+      <p className="tiers-note">Vos places sont bloquées 15 minutes, le temps de payer en ligne avec Stripe. Sans paiement dans ce délai, elles sont remises en vente.</p>
 
       {state.error && <p className="form-error" role="alert">{state.error}</p>}
 

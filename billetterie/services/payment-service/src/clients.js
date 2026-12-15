@@ -20,7 +20,34 @@ export function bookingClient(baseUrl) {
       if (!response.ok) throw new HttpError(503, "Service de réservation indisponible");
       return response.json();
     },
+
+    /** La réservation sans e-mail (route interne), pour la tâche de fond. */
+    async get(reference) {
+      const response = await call(`${baseUrl}/internal/bookings/${encodeURIComponent(reference)}`);
+      if (response.status === 404) return null;
+      if (!response.ok) throw new HttpError(503, "Service de réservation indisponible");
+      return response.json();
+    },
+
+    /**
+     * Confirme la réservation payée. {@code false} si elle ne peut plus l'être (annulée, ou délai dépassé
+     * et places remises en vente) : le paiement doit alors être remboursé.
+     */
+    async confirm(reference) {
+      const response = await call(`${baseUrl}/internal/bookings/${encodeURIComponent(reference)}/confirm`, { method: "POST" });
+      if (response.status === 409 || response.status === 404) return false;
+      if (!response.ok) throw new HttpError(503, "Service de réservation indisponible");
+      return true;
+    },
   };
+}
+
+async function call(url, init = {}) {
+  try {
+    return await fetch(url, { ...init, signal: AbortSignal.timeout(5000) });
+  } catch {
+    throw new HttpError(503, "Service de réservation indisponible");
+  }
 }
 
 /** Envoi d'une notification sans attendre : un e-mail perdu ne doit jamais bloquer un paiement. */

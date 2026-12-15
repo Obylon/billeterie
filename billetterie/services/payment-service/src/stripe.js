@@ -92,6 +92,20 @@ export function stripeGateway(secretKey) {
       }
     },
 
+    /**
+     * Ferme une session encore ouverte : le délai pour payer est écoulé. Si le client vient de payer
+     * (session déjà terminée), Stripe refuse et rien ne change : la session sera lue comme payée.
+     */
+    async expireCheckout(id) {
+      try {
+        await stripe.checkout.sessions.expire(id);
+        return true;
+      } catch (error) {
+        if (error?.type === "StripeInvalidRequestError") return false;
+        throw unavailable(error);
+      }
+    },
+
     async refund(paymentIntent, idempotencyKey) {
       try {
         await stripe.refunds.create({ payment_intent: paymentIntent }, { idempotencyKey });

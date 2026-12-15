@@ -7,6 +7,8 @@ import { createPool, migrate } from "../src/db.js";
 import { assertTestKey } from "../src/stripe.js";
 
 const NOW = new Date("2026-06-01T12:00:00Z");
+let clock = NOW;
+const minutes = (n) => new Date(NOW.getTime() + n * 60_000);
 const EMAIL = "camille@example.com";
 
 /** Faux service de réservation : réservations en mémoire, vérifiées par référence et e-mail. */
@@ -18,6 +20,19 @@ const fakeBookings = {
     const booking = bookings.get(reference);
     return booking && booking.email === email.toLowerCase() ? booking : null;
   },
+  async get(reference) {
+    if (this.down) throw new HttpError(503, "Service de réservation indisponible");
+    return bookings.get(reference) ?? null;
+  },
+  /** Comme le vrai service : confirme une réservation en attente, refuse une annulée ou expirée. */
+  async confirm(reference) {
+    if (this.down) throw new HttpError(503, "Service de réservation indisponible");
+    const booking = bookings.get(reference);
+    this.confirmed.push(reference);
+    if (booking.status === "PENDING") booking.status = "CONFIRMED";
+    return booking.status === "CONFIRMED";
+  },
+  confirmed: [],
 };
 
 /** Faux Stripe : sessions Checkout en mémoire, que le test marque payées ou expirées. */
@@ -36,6 +51,12 @@ const stripe = {
     const { paid, expired, paymentIntent } = this.sessions.get(id);
     return { id, paid, expired, paymentIntent };
   },
+  async expireCheckout(id) {
+    const session = this.sessions.get(id);
+    if (session.paid) return false;
+    session.expired = true;
+    return true;
+  },
   async refund(paymentIntent, key) {
     if (!this.refunds.some((refund) => refund.key === key)) this.refunds.push({ paymentIntent, key });
   },
@@ -51,7 +72,8 @@ function addBooking(reference, overrides = {}) {
   bookings.set(reference, {
     reference,
     email: EMAIL,
-    status: "CONFIRMED",
+    status: "PENDING",
+    expiresAt: minutes(15).toISOString(),
     customerName: "Camille Martin",
     customerPhone: "+33 6 12 34 56 78",
     totalCents: 7700,
@@ -74,7 +96,7 @@ const options = (overrides = {}) => ({
   notifications,
   gateway: stripe,
   siteUrl: "http://site.test",
-  now: () => NOW,
+  now: () => clock,
   logger: false,
   ...overrides,
 });
@@ -101,6 +123,8 @@ beforeEach(async () => {
   stripe.refunds.length = 0;
   stripe.down = false;
   fakeBookings.down = false;
+  fakeBookings.confirmed.length = 0;
+  clock = NOW;
   addBooking("ABCD2345");
 });
 
@@ -134,7 +158,10 @@ describe("paiement par Stripe Checkout", () => {
     assert.equal(paid.status, "PAID");
     assert.equal(paid.amountCents, 7700);
     assert.equal((await state("ABCD2345")).json().status, "PAID");
-    assert.deepEqual(sent.map(({ template, to }) => [template, to]), [["payment-succeeded", EMAIL]]);
+    // La réservation est confirmée une seule fois ; c'est le service de réservation qui envoie l'e-mail.
+    assert.deepEqual(fakeBookings.confirmed, ["ABCD2345"]);
+    assert.equal(bookings.get("ABCD2345").status, "CONFIRMED");
+    assert.deepEqual(sent, []);
 
     assert.equal((await checkout("ABCD2345")).statusCode, 409);
   });
@@ -166,15 +193,21 @@ describe("paiement par Stripe Checkout", () => {
     assert.equal(stripe.refunds.length, 1);
     const { rows } = await pool.query("SELECT status FROM payment ORDER BY status");
     assert.deepEqual(rows.map(({ status }) => status), ["DUPLICATE_REFUNDED", "SUCCEEDED"]);
-    assert.equal(sent.length, 1);
+    assert.deepEqual(fakeBookings.confirmed, ["ABCD2345"]);
   });
 
   test("refus : mauvais e-mail, réservation annulée ou passée, champ en trop", async () => {
     addBooking("CANCELD2", { status: "CANCELLED" });
+    addBooking("PAYEE234", { status: "CONFIRMED" });
+    addBooking("EXPIRE23", { status: "EXPIRED" });
+    addBooking("DELAI234", { expiresAt: minutes(-1).toISOString() });
     addBooking("PASSE234", { performance: { eventTitle: "x", startsAt: "2026-05-01T19:00:00Z", venue: "v", city: "c" } });
 
     assert.equal((await checkout("ABCD2345", { email: "autre@example.com" })).statusCode, 404);
     assert.equal((await checkout("CANCELD2")).statusCode, 409);
+    assert.equal((await checkout("PAYEE234")).statusCode, 409);
+    assert.equal((await checkout("EXPIRE23")).json().detail, "Délai de paiement dépassé : les places ont été remises en vente");
+    assert.equal((await checkout("DELAI234")).statusCode, 409);
     assert.equal((await checkout("PASSE234")).statusCode, 409);
     assert.equal((await checkout("ABCD2345", { email: EMAIL, card: "4242424242424242" })).statusCode, 400);
     assert.equal((await state("ABCD2345", "autre@example.com")).statusCode, 404);
@@ -184,6 +217,7 @@ describe("paiement par Stripe Checkout", () => {
   test("remboursement après annulation, une seule fois", async () => {
     await checkout("ABCD2345");
     stripe.pay("cs_test_1");
+    assert.equal((await state("ABCD2345")).json().status, "PAID"); // retour du client : réservation confirmée
     assert.equal((await refund("ABCD2345")).statusCode, 409); // pas encore annulée
 
     bookings.get("ABCD2345").status = "CANCELLED";
@@ -192,7 +226,48 @@ describe("paiement par Stripe Checkout", () => {
     assert.equal(first.json().status, "REFUNDED");
     assert.equal((await refund("ABCD2345")).json().status, "REFUNDED");
     assert.deepEqual(stripe.refunds.map(({ paymentIntent }) => paymentIntent), ["pi_cs_test_1"]);
-    assert.deepEqual(sent.map(({ template }) => template), ["payment-succeeded", "payment-refunded"]);
+    assert.deepEqual(sent.map(({ template }) => template), ["payment-refunded"]);
+  });
+
+  test("onglet fermé après paiement : la tâche de fond confirme la réservation", async () => {
+    await checkout("ABCD2345");
+    stripe.pay("cs_test_1");
+    fakeBookings.down = true;
+    await app.sweep(); // service de réservation injoignable : nouvel essai au passage suivant
+    assert.equal(bookings.get("ABCD2345").status, "PENDING");
+    fakeBookings.down = false;
+    await app.sweep();
+    assert.equal(bookings.get("ABCD2345").status, "CONFIRMED");
+    await app.sweep();
+    assert.deepEqual(fakeBookings.confirmed, ["ABCD2345"]);
+    const { rows } = await pool.query("SELECT status, booking_confirmed_at FROM payment");
+    assert.equal(rows[0].status, "SUCCEEDED");
+    assert.ok(rows[0].booking_confirmed_at);
+  });
+
+  test("délai de 15 minutes écoulé : la session Stripe est fermée", async () => {
+    await checkout("ABCD2345");
+    clock = minutes(10);
+    await app.sweep();
+    assert.equal(stripe.sessions.get("cs_test_1").expired, false);
+    clock = minutes(15);
+    await app.sweep();
+    assert.equal(stripe.sessions.get("cs_test_1").expired, true);
+    assert.equal((await state("ABCD2345")).json().status, "UNPAID");
+    assert.deepEqual(fakeBookings.confirmed, []);
+  });
+
+  test("paiement arrivé après la remise en vente des places : remboursé d'office", async () => {
+    await checkout("ABCD2345");
+    stripe.pay("cs_test_1");
+    bookings.get("ABCD2345").status = "EXPIRED";
+    await app.sweep();
+    const { rows } = await pool.query("SELECT status, refunded_at FROM payment");
+    assert.equal(rows[0].status, "LATE_REFUNDED");
+    assert.ok(rows[0].refunded_at);
+    assert.deepEqual(stripe.refunds.map(({ paymentIntent }) => paymentIntent), ["pi_cs_test_1"]);
+    assert.deepEqual(sent.map(({ template, to }) => [template, to]), [["payment-refunded", EMAIL]]);
+    assert.equal((await state("ABCD2345")).json().status, "REFUNDED");
   });
 
   test("rien à rembourser sans paiement", async () => {
@@ -204,6 +279,8 @@ describe("paiement par Stripe Checkout", () => {
     fakeBookings.down = true;
     assert.equal((await checkout("ABCD2345")).statusCode, 503);
     fakeBookings.down = false;
+  fakeBookings.confirmed.length = 0;
+  clock = NOW;
 
     stripe.down = true;
     const response = await checkout("ABCD2345");

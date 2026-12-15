@@ -38,7 +38,7 @@ func backends(t *testing.T, statuses map[string]string, paid map[string]string) 
 
 func newApp(t *testing.T, now time.Time) (App, http.Handler) {
 	bookingURL, paymentURL := backends(t,
-		map[string]string{"ABCD2345": "CONFIRMED", "ANNUL234": "CANCELLED"},
+		map[string]string{"ABCD2345": "CONFIRMED", "ANNUL234": "CANCELLED", "ATTENTE2": "PENDING", "EXPIRE23": "EXPIRED"},
 		map[string]string{"ABCD2345": "PAID", "ANNUL234": "REFUNDED"})
 	app := App{
 		signer:   Signer{secret: []byte("secret-de-test")},
@@ -105,6 +105,8 @@ func TestCheckAtTheEntrance(t *testing.T) {
 		"ZZZZ2345." + app.signer.mac("X"): "non reconnu",
 		"pas-un-jeton":                    "non reconnu",
 		app.signer.Token("ANNUL234"):      "annulée",
+		app.signer.Token("ATTENTE2"):      "Paiement en attente",
+		app.signer.Token("EXPIRE23"):      "Délai de paiement dépassé",
 		app.signer.Token("INCONNU2"):      "introuvable",
 	}
 	for token, reason := range cases {

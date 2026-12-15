@@ -38,7 +38,7 @@ git clone https://github.com/Obylon/billeterie && cd billeterie/billetterie
 docker compose pull && docker compose up
 ```
 
-Pour le paiement en ligne, mettre une clé secrète Stripe **de test** dans un fichier `.env` à côté de `docker-compose.yml` (ignoré par git). Sans clé, le site propose seulement de payer à la salle.
+Pour le paiement en ligne, mettre une clé secrète Stripe **de test** dans un fichier `.env` à côté de `docker-compose.yml` (ignoré par git). Sans clé, le paiement en ligne est indisponible et les places bloquées expirent au bout de 15 minutes.
 
 ```sh
 echo "STRIPE_SECRET_KEY=sk_test_..." > .env
@@ -78,7 +78,7 @@ cd apps/web && npm install && npm run dev
 | `POST /api/booking/bookings` | corps JSON, voir ci-dessous ; `201` et en-tête `Location` |
 | `GET /api/booking/bookings/{reference}` | `email` (obligatoire) |
 | `DELETE /api/booking/bookings/{reference}` | `email` (obligatoire) ; annule et rend les places |
-| `GET /api/booking/performances/{id}/availability` | places restantes |
+| `GET /api/booking/performances/{id}/availability` | `remaining` (places restantes) et `held` (places bloquées en attente de paiement) |
 | `GET /api/payment/bookings/{reference}` | `email` (obligatoire) ; `UNPAID`, `PENDING`, `PAID` ou `REFUNDED` |
 | `POST /api/payment/bookings/{reference}/checkout` | `{"email"}` ; renvoie l'adresse de la page de paiement Stripe |
 | `POST /api/payment/bookings/{reference}/refund` | `{"email"}` ; rembourse une réservation annulée |
@@ -91,17 +91,19 @@ Seules les représentations à venir sont renvoyées. Les prix sont en centimes.
 curl -i localhost:8080/api/booking/bookings -H 'Content-Type: application/json' -d '{
   "performanceId": "<id d une représentation>",
   "tickets": [{"tier": "Tarif plein", "quantity": 2}],
-  "customer": {"name": "Camille Martin", "email": "camille@example.com"}
+  "customer": {"name": "Camille Martin", "email": "camille@example.com", "phone": "06 12 34 56 78"}
 }'
 ```
 
 Le service de réservation garde la jauge de chaque représentation et les réservations dans sa base. Les tarifs et la capacité de la salle viennent du catalogue au moment de réserver : le prix payé est figé dans la réservation. Une réservation se retrouve avec sa référence (8 caractères) et l'e-mail du client. Erreurs au format `application/problem+json` : `409` complet ou représentation passée, `422` tarif inconnu ou trop de billets (10 par défaut, `BOOKING_MAX_TICKETS`), `503` catalogue injoignable.
 
-Le paiement passe par Stripe Checkout : la carte se saisit sur la page de Stripe, jamais sur le site. Au retour, et à chaque consultation, le service de paiement interroge Stripe sur les sessions en attente, sans webhook : ça marche aussi sur un cluster que Stripe ne peut pas joindre. Une réservation n'est payée qu'une fois ; si deux onglets paient, le second paiement est remboursé d'office. Seules les clés de test (`sk_test_`) sont acceptées.
+Comme sur une billetterie officielle, réserver **bloque** les places 15 minutes (`PENDING`, `BOOKING_HOLD`) sans envoyer d'e-mail : le client a ce temps pour payer, un compte à rebours l'affiche. Payée, la réservation est confirmée (`CONFIRMED`) par le service de paiement et l'e-mail part avec le billet. Pas payée à temps, elle passe en `EXPIRED` et ses places reviennent en vente (balayage toutes les 10 s, avec une marge d'une minute `BOOKING_EXPIRY_GRACE` pour un paiement validé à la dernière seconde). Une annulation rend aussi les places. Le site affiche les places restantes et celles en cours de paiement, mises à jour toutes les 5 secondes.
 
-Le billet est un QR code qui mène à la page `/controle/<jeton>` du site : le contrôleur le scanne avec son téléphone et voit si le billet est valide, combien de places il couvre et s'il reste à encaisser. Le jeton est la référence signée (HMAC-SHA256, secret `TICKET_SECRET`) : impossible d'en fabriquer un pour une autre réservation. Une réservation annulée ou une représentation terminée rendent le billet invalide. Pour contrôler sans l'e-mail du client, la fonction lit les services de réservation et de paiement par leurs routes `/internal/...`, que la gateway n'expose pas.
+Le paiement passe par Stripe Checkout : la carte se saisit sur la page de Stripe, jamais sur le site. Au retour, et à chaque consultation, le service de paiement interroge Stripe sur les sessions en attente, sans webhook : ça marche aussi sur un cluster que Stripe ne peut pas joindre. Une tâche de fond fait de même toutes les 15 s : elle confirme un paiement même si le client a fermé l'onglet, ferme la session Stripe quand les 15 minutes sont écoulées, et rembourse d'office un paiement arrivé après la remise en vente des places. Le nom, l'e-mail et le téléphone du client sont enregistrés sur sa fiche client Stripe. Une réservation n'est payée qu'une fois ; si deux onglets paient, le second paiement est remboursé d'office. Seules les clés de test (`sk_test_`) sont acceptées.
 
-Les e-mails (réservation, annulation, paiement, remboursement) partent sans faire attendre les autres services : si l'envoi échoue, la réservation ou le paiement passe quand même.
+Le billet est un QR code qui mène à la page `/controle/<jeton>` du site : le contrôleur le scanne avec son téléphone et voit si le billet est valide, combien de places il couvre et s'il reste à encaisser. Le jeton est la référence signée (HMAC-SHA256, secret `TICKET_SECRET`) : impossible d'en fabriquer un pour une autre réservation. Le billet n'existe qu'une fois la réservation payée ; une réservation annulée ou une représentation terminée le rendent invalide. Pour contrôler sans l'e-mail du client, la fonction lit les services de réservation et de paiement par leurs routes `/internal/...`, que la gateway n'expose pas.
+
+Les e-mails (réservation payée avec le billet, annulation, remboursement) partent sans faire attendre les autres services : si l'envoi échoue, la réservation ou le paiement passe quand même.
 
 ## Déployer sur le cluster
 

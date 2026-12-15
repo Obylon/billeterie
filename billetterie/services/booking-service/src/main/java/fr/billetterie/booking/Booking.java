@@ -20,8 +20,12 @@ public final class Booking {
     private Booking() {
     }
 
+    /**
+     * PENDING : places bloquées le temps de payer (jusqu'à {@code expiresAt}). CONFIRMED : payée.
+     * EXPIRED : pas payée à temps, places remises en vente. CANCELLED : annulée par le client.
+     */
     public enum Status {
-        CONFIRMED, CANCELLED
+        PENDING, CONFIRMED, CANCELLED, EXPIRED
     }
 
     public record BookingRequest(
@@ -51,6 +55,8 @@ public final class Booking {
             List<Ticket> tickets,
             int totalCents,
             OffsetDateTime createdAt,
+            OffsetDateTime expiresAt,
+            OffsetDateTime confirmedAt,
             OffsetDateTime cancelledAt) {
     }
 
@@ -61,6 +67,7 @@ public final class Booking {
     public record Ticket(String tier, int quantity, int unitPriceCents) {
     }
 
-    public record Availability(UUID performanceId, int capacity, int remaining) {
+    /** {@code held} : places bloquées par des réservations en attente de paiement, déjà retirées de {@code remaining}. */
+    public record Availability(UUID performanceId, int capacity, int remaining, int held) {
     }
 }

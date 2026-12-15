@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { EventTicket } from "@/components/EventTicket";
+import { LiveSeats } from "@/components/LiveSeats";
 import { getEvent } from "@/lib/api";
 import { CATEGORIES } from "@/lib/categories";
 import { dateParts, formatDuration, formatPrice, formatTime } from "@/lib/format";
@@ -59,6 +60,7 @@ export default async function EventPage({ params }: PageProps<"/evenements/[slug
                     <p className="dates-when">
                       <strong>{weekday} {day} {month}</strong>
                       <span>{formatTime(startsAt)}</span>
+                      <LiveSeats performanceId={id} />
                     </p>
                     <p className="dates-where">
                       <span>{venue.name}</span>

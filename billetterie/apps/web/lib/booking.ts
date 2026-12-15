@@ -17,17 +17,24 @@ export type PerformanceInfo = {
   prices: { name: string; amountCents: number }[];
 };
 
-export type Availability = { performanceId: string; capacity: number; remaining: number };
+/** {@code held} : places bloquées par des réservations en attente de paiement. */
+export type Availability = { performanceId: string; capacity: number; remaining: number; held: number };
+
+/** Places bloquées le temps de payer (15 minutes) ; seul le paiement confirme une réservation. */
+export const HOLD_MINUTES = 15;
 
 export type Booking = {
   reference: string;
-  status: "CONFIRMED" | "CANCELLED";
+  /** PENDING : places bloquées jusqu'à expiresAt. CONFIRMED : payée. EXPIRED : pas payée à temps. */
+  status: "PENDING" | "CONFIRMED" | "CANCELLED" | "EXPIRED";
   performance: { id: string; eventSlug: string; eventTitle: string; startsAt: string; venue: string; city: string };
   customerName: string;
   customerPhone: string | null;
   tickets: { tier: string; quantity: number; unitPriceCents: number }[];
   totalCents: number;
   createdAt: string;
+  expiresAt: string | null;
+  confirmedAt: string | null;
   cancelledAt: string | null;
 };
 

@@ -6,6 +6,7 @@ import static org.hamcrest.Matchers.is;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -33,6 +34,7 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.server.ResponseStatusException;
@@ -63,6 +65,9 @@ class BookingApiTest {
     @Autowired
     BookingService service;
 
+    @Autowired
+    JdbcClient jdbc;
+
     @MockitoBean
     CatalogClient catalog;
 
@@ -88,13 +93,27 @@ class BookingApiTest {
                 """.formatted(performance)))
                 .andExpect(status().isCreated())
                 .andExpect(header().exists("Location"))
-                .andExpect(jsonPath("$.status", is("CONFIRMED")))
+                .andExpect(jsonPath("$.status", is("PENDING")))
+                .andExpect(jsonPath("$.expiresAt").exists())
                 .andExpect(jsonPath("$.tickets", hasSize(2)))
                 .andExpect(jsonPath("$.totalCents", is(3 * 4200 + 1800)))
                 .andExpect(jsonPath("$.performance.eventTitle", is("Le Dernier Métro fantôme")))
                 .andReturn().getResponse().getContentAsString();
         String reference = JsonPath.read(body, "$.reference");
-        verify(notifications).bookingConfirmed(argThat(b -> b.reference().equals(reference)), eq("ada@example.org"));
+        // Places seulement bloquées : pas encore d'e-mail.
+        verify(notifications, never()).bookingConfirmed(any(), any());
+        mvc.perform(get("/api/booking/performances/{id}/availability", performance))
+                .andExpect(jsonPath("$.remaining", is(1)))
+                .andExpect(jsonPath("$.held", is(4)));
+
+        // Le service de paiement confirme ; une seconde confirmation ne change rien.
+        for (int i = 0; i < 2; i++) {
+            mvc.perform(post("/internal/bookings/{ref}/confirm", reference.toLowerCase()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status", is("CONFIRMED")))
+                    .andExpect(jsonPath("$.confirmedAt").exists());
+        }
+        verify(notifications, times(1)).bookingConfirmed(argThat(b -> b.reference().equals(reference)), eq("ada@example.org"));
 
         mvc.perform(get("/api/booking/bookings/{ref}", reference).param("email", "ADA@example.org"))
                 .andExpect(status().isOk())
@@ -108,7 +127,8 @@ class BookingApiTest {
                 .andExpect(jsonPath("$.customerName", is("Ada Martin")));
         mvc.perform(get("/internal/bookings/{ref}", "INCONNU2")).andExpect(status().isNotFound());
         mvc.perform(get("/api/booking/performances/{id}/availability", performance))
-                .andExpect(jsonPath("$.remaining", is(1)));
+                .andExpect(jsonPath("$.remaining", is(1)))
+                .andExpect(jsonPath("$.held", is(0)));
     }
 
     @Test
@@ -122,6 +142,7 @@ class BookingApiTest {
     @Test
     void cancellingGivesSeatsBackOnce() throws Exception {
         String reference = book(5);
+        service.confirm(reference);
         for (int i = 0; i < 2; i++) {
             mvc.perform(delete("/api/booking/bookings/{ref}", reference).param("email", "ada@example.org"))
                     .andExpect(status().isOk())
@@ -130,6 +151,45 @@ class BookingApiTest {
         mvc.perform(get("/api/booking/performances/{id}/availability", performance))
                 .andExpect(jsonPath("$.remaining", is(5)));
         verify(notifications, times(1)).bookingCancelled(argThat(b -> b.reference().equals(reference)), eq("ada@example.org"));
+    }
+
+    @Test
+    void releasingHeldSeatsSendsNoEmail() throws Exception {
+        String reference = book(2);
+        mvc.perform(delete("/api/booking/bookings/{ref}", reference).param("email", "ada@example.org"))
+                .andExpect(jsonPath("$.status", is("CANCELLED")));
+        mvc.perform(get("/api/booking/performances/{id}/availability", performance))
+                .andExpect(jsonPath("$.remaining", is(5)));
+        verify(notifications, never()).bookingCancelled(any(), any());
+    }
+
+    @Test
+    void unpaidHoldsExpireAndGiveSeatsBack() throws Exception {
+        String late = book(3);
+        String onTime = book(1);
+        // Délai dépassé depuis plus longtemps que la marge (1 min) : la réservation doit expirer.
+        jdbc.sql("UPDATE booking SET expires_at = now() - interval '2 minutes' WHERE reference = :ref")
+                .param("ref", late).update();
+        // Délai tout juste dépassé : encore dans la marge, le paiement de dernière seconde peut arriver.
+        jdbc.sql("UPDATE booking SET expires_at = now() - interval '10 seconds' WHERE reference = :ref")
+                .param("ref", onTime).update();
+
+        service.expireHolds();
+
+        mvc.perform(get("/api/booking/bookings/{ref}", late).param("email", "ada@example.org"))
+                .andExpect(jsonPath("$.status", is("EXPIRED")));
+        mvc.perform(get("/api/booking/performances/{id}/availability", performance))
+                .andExpect(jsonPath("$.remaining", is(4)))
+                .andExpect(jsonPath("$.held", is(1)));
+        mvc.perform(post("/internal/bookings/{ref}/confirm", late))
+                .andExpect(status().isConflict());
+        mvc.perform(post("/internal/bookings/{ref}/confirm", onTime))
+                .andExpect(jsonPath("$.status", is("CONFIRMED")));
+        // Annuler une réservation expirée ne rend pas les places une seconde fois.
+        mvc.perform(delete("/api/booking/bookings/{ref}", late).param("email", "ada@example.org"))
+                .andExpect(jsonPath("$.status", is("EXPIRED")));
+        mvc.perform(get("/api/booking/performances/{id}/availability", performance))
+                .andExpect(jsonPath("$.remaining", is(4)));
     }
 
     @Test

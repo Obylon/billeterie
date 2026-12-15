@@ -24,11 +24,12 @@ const mailData = (booking, amountCents) => ({
 
 /** État du paiement d'une réservation, à partir de ses sessions Checkout (la plus récente d'abord). */
 function view(booking, rows) {
-  const paid = rows.find(({ status }) => status === "SUCCEEDED" || status === "REFUNDED");
+  // LATE_REFUNDED : payé après la fin du délai, et remboursé d'office.
+  const paid = rows.find(({ status }) => ["SUCCEEDED", "REFUNDED", "LATE_REFUNDED"].includes(status));
   const pending = rows.some(({ status }) => status === "PENDING");
   return {
     reference: booking.reference,
-    status: paid ? (paid.status === "REFUNDED" ? "REFUNDED" : "PAID") : pending ? "PENDING" : "UNPAID",
+    status: paid ? (paid.status === "SUCCEEDED" ? "PAID" : "REFUNDED") : pending ? "PENDING" : "UNPAID",
     amountCents: paid ? paid.amount_cents : booking.totalCents,
     paidAt: paid?.paid_at ?? null,
     refundedAt: paid?.refunded_at ?? null,
@@ -56,37 +57,87 @@ export function buildApp({ pool, bookings, notifications, gateway, siteUrl, now 
     return gateway;
   }
 
-  /**
-   * Met à jour les sessions en attente d'après Stripe. Pas besoin de webhook : c'est fait au retour du client
-   * sur le site et à chaque consultation, ce qui couvre aussi l'onglet fermé avant le retour.
-   */
-  async function sync(booking, mail) {
-    if (!gateway) return;
-    const pending = (await rows(booking.reference)).filter(({ status }) => status === "PENDING");
-    for (const row of pending) {
-      const session = await gateway.getCheckout(row.checkout_session_id);
-      if (session.expired) {
-        await pool.query("UPDATE payment SET status = 'EXPIRED' WHERE id = $1 AND status = 'PENDING'", [row.id]);
-      } else if (session.paid) {
-        try {
-          const { rowCount } = await pool.query(
-            "UPDATE payment SET status = 'SUCCEEDED', paid_at = now(), payment_intent_id = $2 WHERE id = $1 AND status = 'PENDING'",
-            [row.id, session.paymentIntent],
-          );
-          if (rowCount) notifications.send("payment-succeeded", mail, mailData(booking, row.amount_cents));
-        } catch (error) {
-          if (error.code !== "23505") throw error;
-          // Déjà payée par une autre session : ce second paiement est remboursé tout de suite.
-          await gateway.refund(session.paymentIntent, `duplicate-${row.checkout_session_id}`);
-          await pool.query(
-            "UPDATE payment SET status = 'DUPLICATE_REFUNDED', paid_at = now(), refunded_at = now(), payment_intent_id = $2 WHERE id = $1",
-            [row.id, session.paymentIntent],
-          );
-          app.log.warn({ reference: booking.reference }, "Double paiement remboursé");
-        }
-      }
+  /** Le paiement a réussi chez Stripe : enregistré, puis la réservation est confirmée. */
+  async function markPaid(row, paymentIntent) {
+    try {
+      const { rows: updated } = await pool.query(
+        "UPDATE payment SET status = 'SUCCEEDED', paid_at = now(), payment_intent_id = $2 WHERE id = $1 AND status = 'PENDING' RETURNING *",
+        [row.id, paymentIntent],
+      );
+      if (updated.length) await confirmBooking(updated[0]);
+    } catch (error) {
+      if (error.code !== "23505") throw error;
+      // Déjà payée par une autre session : ce second paiement est remboursé tout de suite.
+      await gateway.refund(paymentIntent, `duplicate-${row.checkout_session_id}`);
+      await pool.query(
+        "UPDATE payment SET status = 'DUPLICATE_REFUNDED', paid_at = now(), refunded_at = now(), payment_intent_id = $2 WHERE id = $1",
+        [row.id, paymentIntent],
+      );
+      app.log.warn({ reference: row.booking_reference }, "Double paiement remboursé");
     }
   }
+
+  /**
+   * Demande au service de réservation de confirmer la réservation payée (c'est lui qui envoie l'e-mail
+   * avec les billets). S'il refuse, les places ont été remises en vente : le client est remboursé.
+   */
+  async function confirmBooking(row) {
+    if (await bookings.confirm(row.booking_reference)) {
+      await pool.query("UPDATE payment SET booking_confirmed_at = now() WHERE id = $1", [row.id]);
+      return;
+    }
+    await gateway.refund(row.payment_intent_id, `late-${row.id}`);
+    const { rowCount } = await pool.query(
+      "UPDATE payment SET status = 'LATE_REFUNDED', refunded_at = now() WHERE id = $1 AND status = 'SUCCEEDED'",
+      [row.id],
+    );
+    app.log.warn({ reference: row.booking_reference }, "Paiement arrivé après la fin du délai : remboursé");
+    const booking = rowCount && row.customer_email ? await bookings.get(row.booking_reference) : null;
+    if (booking) notifications.send("payment-refunded", row.customer_email, mailData(booking, row.amount_cents));
+  }
+
+  /**
+   * Fait avancer un paiement d'après Stripe : payé, expiré, ou à fermer parce que le délai pour payer
+   * est écoulé. Pas de webhook : c'est fait à chaque consultation et par la tâche de fond (sweep).
+   */
+  async function follow(row) {
+    if (row.status === "SUCCEEDED") return confirmBooking(row);
+    const session = await gateway.getCheckout(row.checkout_session_id);
+    if (session.paid) return markPaid(row, session.paymentIntent);
+    const late = row.hold_expires_at && new Date(row.hold_expires_at) <= now();
+    if (session.expired || (late && (await gateway.expireCheckout(row.checkout_session_id)))) {
+      await pool.query("UPDATE payment SET status = 'EXPIRED' WHERE id = $1 AND status = 'PENDING'", [row.id]);
+    }
+  }
+
+  const toFollow = (row) => row.status === "PENDING" || (row.status === "SUCCEEDED" && !row.booking_confirmed_at);
+
+  async function sync(reference) {
+    if (!gateway) return;
+    for (const row of (await rows(reference)).filter(toFollow)) await follow(row);
+  }
+
+  /** Tâche de fond : suit tous les paiements en cours, même si le client a fermé l'onglet. */
+  let sweeping = false;
+  app.decorate("sweep", async () => {
+    if (!gateway || sweeping) return;
+    sweeping = true;
+    try {
+      const { rows: open } = await pool.query(
+        `SELECT * FROM payment WHERE status = 'PENDING' OR (status = 'SUCCEEDED' AND booking_confirmed_at IS NULL)
+         ORDER BY created_at LIMIT 100`,
+      );
+      for (const row of open) {
+        try {
+          await follow(row);
+        } catch (error) {
+          app.log.warn({ err: error, reference: row.booking_reference }, "Paiement non suivi, nouvel essai plus tard");
+        }
+      }
+    } finally {
+      sweeping = false;
+    }
+  });
 
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof HttpError) return problem(reply, error.status, error.message);
@@ -112,7 +163,7 @@ export function buildApp({ pool, bookings, notifications, gateway, siteUrl, now 
     async (request, reply) => {
       const booking = await bookingOr404(request.params.reference.toUpperCase(), request.query.email);
       try {
-        await sync(booking, request.query.email);
+        await sync(booking.reference);
       } catch (error) {
         request.log.warn({ err: error }, "Stripe injoignable : état non rafraîchi");
       }
@@ -135,9 +186,13 @@ export function buildApp({ pool, bookings, notifications, gateway, siteUrl, now 
     const mail = request.body.email;
     const booking = await bookingOr404(request.params.reference.toUpperCase(), mail);
     if (booking.status === "CANCELLED") throw new HttpError(409, "Cette réservation est annulée");
+    if (booking.status === "CONFIRMED") throw new HttpError(409, "Cette réservation est déjà payée");
+    if (booking.status === "EXPIRED" || (booking.expiresAt && new Date(booking.expiresAt) <= now())) {
+      throw new HttpError(409, "Délai de paiement dépassé : les places ont été remises en vente");
+    }
     if (new Date(booking.performance.startsAt) <= now()) throw new HttpError(409, "La représentation a déjà commencé");
 
-    await sync(booking, mail);
+    await sync(booking.reference);
     const { status } = view(booking, await rows(booking.reference));
     if (status === "PAID" || status === "REFUNDED") throw new HttpError(409, "Cette réservation est déjà payée");
 
@@ -156,8 +211,9 @@ export function buildApp({ pool, bookings, notifications, gateway, siteUrl, now 
       cancelUrl: `${back}?paiement=abandon`,
     });
     await pool.query(
-      "INSERT INTO payment (booking_reference, amount_cents, status, checkout_session_id) VALUES ($1, $2, 'PENDING', $3)",
-      [booking.reference, booking.totalCents, session.id],
+      `INSERT INTO payment (booking_reference, amount_cents, status, checkout_session_id, customer_email, hold_expires_at)
+       VALUES ($1, $2, 'PENDING', $3, $4, $5)`,
+      [booking.reference, booking.totalCents, session.id, mail.toLowerCase(), booking.expiresAt ?? null],
     );
     return { url: session.url };
   });
@@ -169,8 +225,8 @@ export function buildApp({ pool, bookings, notifications, gateway, siteUrl, now 
     if (booking.status !== "CANCELLED") throw new HttpError(409, "Annulez d'abord la réservation");
 
     const stripe = requireGateway();
-    await sync(booking, mail);
-    const paid = (await rows(booking.reference)).find(({ status }) => status === "SUCCEEDED" || status === "REFUNDED");
+    await sync(booking.reference);
+    const paid = (await rows(booking.reference)).find(({ status }) => ["SUCCEEDED", "REFUNDED", "LATE_REFUNDED"].includes(status));
     if (!paid) throw new HttpError(404, "Aucun paiement à rembourser pour cette réservation");
 
     if (paid.status === "SUCCEEDED") {

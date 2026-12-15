@@ -22,7 +22,7 @@ class BookingRepository {
 
     private static final String SELECT_BOOKING = """
             SELECT id, reference, status, performance_id, event_slug, event_title, starts_at, venue, city,
-                   customer_name, customer_email, customer_phone, total_cents, created_at, cancelled_at
+                   customer_name, customer_email, customer_phone, total_cents, created_at, expires_at, confirmed_at, cancelled_at
             FROM booking
             WHERE reference = :reference
             """;
@@ -71,12 +71,12 @@ class BookingRepository {
     }
 
     UUID insert(String reference, PerformanceSummary performance, String name, String email, String phone, int totalCents,
-            List<Ticket> tickets) {
+            OffsetDateTime expiresAt, List<Ticket> tickets) {
         UUID id = jdbc.sql("""
                 INSERT INTO booking (reference, performance_id, event_slug, event_title, starts_at, venue, city,
-                                     customer_name, customer_email, customer_phone, status, total_cents)
+                                     customer_name, customer_email, customer_phone, status, total_cents, expires_at)
                 VALUES (:reference, :performanceId, :slug, :title, :startsAt, :venue, :city,
-                        :name, :email, :phone, 'CONFIRMED', :total)
+                        :name, :email, :phone, 'PENDING', :total, :expiresAt)
                 RETURNING id
                 """)
                 .param("reference", reference)
@@ -90,6 +90,7 @@ class BookingRepository {
                 .param("email", email)
                 .param("phone", phone)
                 .param("total", totalCents)
+                .param("expiresAt", expiresAt)
                 .query(UUID.class)
                 .single();
         for (Ticket ticket : tickets) {
@@ -113,6 +114,53 @@ class BookingRepository {
 
     Optional<Stored> find(String reference) {
         return find(SELECT_BOOKING, reference);
+    }
+
+    void confirm(UUID id, OffsetDateTime at) {
+        jdbc.sql("UPDATE booking SET status = 'CONFIRMED', confirmed_at = :at WHERE id = :id")
+                .param("id", id)
+                .param("at", at)
+                .update();
+    }
+
+    /** Places bloquées par les réservations en attente de paiement. */
+    int held(UUID performanceId) {
+        return jdbc.sql("""
+                SELECT coalesce(sum(l.quantity), 0) FROM booking b JOIN booking_line l ON l.booking_id = b.id
+                WHERE b.performance_id = :id AND b.status = 'PENDING'
+                """)
+                .param("id", performanceId)
+                .query(Integer.class)
+                .single();
+    }
+
+    /**
+     * Passe en EXPIRED les réservations en attente dont le délai est dépassé et rend leurs places.
+     * SKIP LOCKED : plusieurs instances balaient sans se gêner, et une réservation en cours de
+     * confirmation (verrouillée) n'est pas touchée.
+     */
+    List<UUID> expire(OffsetDateTime before, int limit) {
+        List<UUID> ids = jdbc.sql("""
+                SELECT id FROM booking WHERE status = 'PENDING' AND expires_at < :before
+                ORDER BY expires_at LIMIT :limit FOR UPDATE SKIP LOCKED
+                """)
+                .param("before", before)
+                .param("limit", limit)
+                .query(UUID.class)
+                .list();
+        for (UUID id : ids) {
+            jdbc.sql("""
+                    WITH expired AS (
+                        UPDATE booking SET status = 'EXPIRED' WHERE id = :id RETURNING performance_id
+                    )
+                    UPDATE performance_stock s
+                    SET booked = greatest(s.booked - (SELECT sum(quantity) FROM booking_line WHERE booking_id = :id), 0)
+                    FROM expired WHERE s.performance_id = expired.performance_id
+                    """)
+                    .param("id", id)
+                    .update();
+        }
+        return ids;
     }
 
     void cancel(UUID id, OffsetDateTime at) {
@@ -142,6 +190,8 @@ class BookingRepository {
                             tickets(id),
                             rs.getInt("total_cents"),
                             rs.getObject("created_at", OffsetDateTime.class),
+                            rs.getObject("expires_at", OffsetDateTime.class),
+                            rs.getObject("confirmed_at", OffsetDateTime.class),
                             rs.getObject("cancelled_at", OffsetDateTime.class)));
                 })
                 .optional();

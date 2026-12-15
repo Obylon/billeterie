@@ -31,6 +31,11 @@ notification:
 booking:
   # Nombre maximal de places dans une même réservation.
   max-tickets: ${BOOKING_MAX_TICKETS:10}
+  # Durée pendant laquelle les places sont bloquées pour payer ; au-delà, elles reviennent en vente.
+  hold: ${BOOKING_HOLD:15m}
+  # Attente supplémentaire avant de remettre en vente, pour un paiement validé à la dernière seconde.
+  expiry-grace: ${BOOKING_EXPIRY_GRACE:1m}
+  expiry-sweep: 10s
 
 management:
   endpoints:
