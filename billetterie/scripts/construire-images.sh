@@ -4,7 +4,8 @@ set -euo pipefail
 
 tag="${1:-0.1.0}"
 registry="${REGISTRY:-localhost:5000}"
-cd "$(dirname "$0")/.."
+# Lancé en fichier : se placer dans billetterie/. Lu sur stdin (bash -s) : on y est déjà.
+if [ -f "$0" ]; then cd "$(dirname "$0")/.."; fi
 
 for app in services/catalog-service services/api-gateway apps/web; do
   image="$registry/billetterie/$(basename "$app"):$tag"
