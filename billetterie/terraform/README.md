@@ -5,13 +5,15 @@ Un projet Terraform par application, chacun avec son propre state : on peut dép
 | Projet | Application | Exposition |
 | --- | --- | --- |
 | `catalog-db` | PostgreSQL (StatefulSet, volume de 5 Gi) | interne, joignable par `catalog-service` seulement |
-| `catalog-service` | Service catalogue, port 8081 | interne, joignable par `api-gateway` seulement |
+| `catalog-service` | Service catalogue, port 8081 | interne, joignable par `api-gateway` et `booking-service` |
+| `booking-db` | PostgreSQL des réservations (StatefulSet, volume de 5 Gi) | interne, joignable par `booking-service` seulement |
+| `booking-service` | Service de réservation, port 8082 | interne, joignable par `api-gateway` seulement |
 | `api-gateway` | API gateway, port 8080 | Ingress `http://<host>/api` |
 | `web` | Front Next.js, port 3000 | Ingress `http://<host>/` |
 
-`modules/app` regroupe ce qui est commun aux trois applications sans état (Deployment, Service, NetworkPolicy, Ingress). Chaque projet l'appelle avec ses propres réglages.
+`modules/app` regroupe ce qui est commun aux applications sans état (Deployment, Service, NetworkPolicy, Ingress). Chaque projet l'appelle avec ses propres réglages.
 
-Les projets ne se lisent pas les uns les autres : ils se trouvent par les noms Kubernetes. `catalog-db` crée le Secret `catalog-db` (URL, utilisateur, mot de passe généré), que `catalog-service` lit dans le même namespace.
+Les projets ne se lisent pas les uns les autres : ils se trouvent par les noms Kubernetes. `catalog-db` crée le Secret `catalog-db` (URL, utilisateur, mot de passe généré), que `catalog-service` lit dans le même namespace ; de même `booking-db` pour `booking-service`.
 
 ## Prérequis
 
@@ -36,7 +38,7 @@ Les projets ne se lisent pas les uns les autres : ils se trouvent par les noms K
 Depuis la racine du dépôt, dans l'ordre des dépendances, la base d'abord :
 
 ```powershell
-foreach ($app in "catalog-db", "catalog-service", "api-gateway", "web") {
+foreach ($app in "catalog-db", "catalog-service", "booking-db", "booking-service", "api-gateway", "web") {
   terraform -chdir="billetterie/terraform/$app" init
   terraform -chdir="billetterie/terraform/$app" apply
 }
@@ -53,7 +55,7 @@ terraform -chdir=billetterie/terraform/web apply -var image=192.168.253.11:5000/
 
 ## Images publiées sur GitHub
 
-À chaque push qui touche au code des applications, le workflow `.github/workflows/images.yml` construit les trois images et les publie sur `ghcr.io/obylon/billeterie/<app>`, avec plusieurs tags :
+À chaque push qui touche au code des applications, le workflow `.github/workflows/images.yml` construit les quatre images et les publie sur `ghcr.io/obylon/billeterie/<app>`, avec plusieurs tags :
 
 | Tag | Quand |
 | --- | --- |
@@ -74,6 +76,6 @@ Les images restent privées après leur première publication : les passer en pu
 
 - Le state est local (`terraform.tfstate` dans chaque dossier, ignoré par git). Il contient le mot de passe de la base : le garder en lieu sûr, ou passer au backend `kubernetes` commenté dans `versions.tf`.
 - PostgreSQL ne lit son mot de passe qu'à la création du volume. Détruire puis recréer `catalog-db` garde le volume, et donc l'ancien mot de passe, qui reste dans le state tant que celui-ci est conservé.
-- `terraform destroy` sur `catalog-db` laisse le PersistentVolumeClaim `data-catalog-db-0` : le supprimer à la main pour effacer les données.
+- `terraform destroy` sur `catalog-db` laisse le PersistentVolumeClaim `data-catalog-db-0` (`data-booking-db-0` pour `booking-db`) : le supprimer à la main pour effacer les données.
 - Le site répond sur `http://billetterie.local:30080`, après avoir ajouté `192.168.253.12 billetterie.local` au fichier hosts du poste.
 - Ces projets remplacent `k8s/` (Kustomize) : ne pas déployer les deux dans le même namespace.

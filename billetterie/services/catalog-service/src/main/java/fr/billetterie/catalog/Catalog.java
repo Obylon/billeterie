@@ -49,6 +49,17 @@ public final class Catalog {
     public record Venue(String name, String address, String city) {
     }
 
+    /** Une représentation seule, avec la jauge de sa salle : ce que le service de réservation consulte. */
+    public record PerformanceInfo(
+            UUID id,
+            String eventSlug,
+            String eventTitle,
+            OffsetDateTime startsAt,
+            Venue venue,
+            int capacity,
+            List<PriceTier> prices) {
+    }
+
     public record PriceTier(String name, int amountCents) {
     }
 

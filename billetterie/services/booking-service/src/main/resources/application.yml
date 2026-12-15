@@ -1,0 +1,41 @@
+server:
+  port: 8082
+  shutdown: graceful
+
+spring:
+  application:
+    name: booking-service
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5433/booking}
+    username: ${DB_USER:booking}
+    password: ${DB_PASSWORD:booking}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:10}
+  mvc:
+    problemdetails:
+      enabled: true
+    format:
+      date-time: iso-offset
+
+# Le catalogue est la référence pour les représentations, les tarifs et la jauge des salles.
+catalog:
+  url: ${CATALOG_URL:http://localhost:8081}
+
+booking:
+  # Nombre maximal de places dans une même réservation.
+  max-tickets: ${BOOKING_MAX_TICKETS:10}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      group:
+        # Une base indisponible retire le pod du Service, sans le redémarrer.
+        readiness:
+          include: readinessState,db

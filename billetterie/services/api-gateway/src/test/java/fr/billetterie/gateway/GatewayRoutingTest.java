@@ -19,7 +19,8 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 @AutoConfigureWebTestClient
 class GatewayRoutingTest {
 
-    private static final HttpServer CATALOG = startCatalog();
+    private static final HttpServer CATALOG = echo("catalog");
+    private static final HttpServer BOOKING = echo("booking");
 
     @Autowired
     WebTestClient client;
@@ -27,18 +28,29 @@ class GatewayRoutingTest {
     @DynamicPropertySource
     static void catalogUrl(DynamicPropertyRegistry registry) {
         registry.add("CATALOG_URL", () -> "http://localhost:" + CATALOG.getAddress().getPort());
+        registry.add("BOOKING_URL", () -> "http://localhost:" + BOOKING.getAddress().getPort());
     }
 
     @AfterAll
-    static void stopCatalog() {
+    static void stopServices() {
         CATALOG.stop(0);
+        BOOKING.stop(0);
     }
 
     @Test
     void forwardsPathAndQueryToCatalog() {
         client.get().uri("/api/catalog/events?city=Lyon").exchange()
                 .expectStatus().isOk()
-                .expectBody(String.class).isEqualTo("/api/catalog/events?city=Lyon");
+                .expectBody(String.class).isEqualTo("catalog GET /api/catalog/events?city=Lyon");
+    }
+
+    @Test
+    void forwardsBookingsIncludingWrites() {
+        client.post().uri("/api/booking/bookings").bodyValue("{}").exchange()
+                .expectStatus().isOk()
+                .expectBody(String.class).isEqualTo("booking POST /api/booking/bookings");
+        client.delete().uri("/api/booking/bookings/ABCD2345?email=a@b.fr").exchange()
+                .expectBody(String.class).isEqualTo("booking DELETE /api/booking/bookings/ABCD2345?email=a@b.fr");
     }
 
     @Test
@@ -47,12 +59,13 @@ class GatewayRoutingTest {
         client.post().uri("/api/catalog/events").exchange().expectStatus().isNotFound();
     }
 
-    /** Répond avec l'URI reçue. */
-    private static HttpServer startCatalog() {
+    /** Répond avec son nom, la méthode et l'URI reçues. */
+    private static HttpServer echo(String name) {
         try {
             HttpServer server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
             server.createContext("/", exchange -> {
-                byte[] body = exchange.getRequestURI().toString().getBytes(StandardCharsets.UTF_8);
+                byte[] body = (name + " " + exchange.getRequestMethod() + " " + exchange.getRequestURI())
+                        .getBytes(StandardCharsets.UTF_8);
                 exchange.sendResponseHeaders(200, body.length);
                 exchange.getResponseBody().write(body);
                 exchange.close();

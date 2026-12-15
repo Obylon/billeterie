@@ -13,6 +13,19 @@ INSERT INTO venue (name, address, city) VALUES
     ('Halle aux Cordes',       '9 cours de la Corderie',     'Marseille')
 ON CONFLICT (name, city) DO NOTHING;
 
+UPDATE venue v SET capacity = c.capacity
+FROM (VALUES
+    ('La Verrière', 'Lyon', 650),
+    ('Théâtre du Passage', 'Paris', 420),
+    ('Salle Ondine', 'Paris', 280),
+    ('Le Grand Hangar', 'Nantes', 900),
+    ('Opéra des Arcades', 'Bordeaux', 1100),
+    ('Parc de la Citadelle', 'Lille', 8000),
+    ('Le Petit Rideau', 'Marseille', 90),
+    ('Halle aux Cordes', 'Marseille', 350)
+) AS c (name, city, capacity)
+WHERE v.name = c.name AND v.city = c.city;
+
 CREATE TEMP TABLE demo_event (
     slug text, title text, performer text, category text, duration integer, featured boolean,
     venue text, first_day integer, dates integer, every_days integer, hour time,

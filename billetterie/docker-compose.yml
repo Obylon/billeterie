@@ -31,14 +31,46 @@ services:
       start_period: 40s
       retries: 10
 
+  # Le service de réservation a sa propre base.
+  booking-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: booking
+      POSTGRES_USER: booking
+      POSTGRES_PASSWORD: booking
+    ports: ["127.0.0.1:5433:5432"]
+    volumes: ["booking-db:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "booking"]
+      interval: 5s
+      retries: 10
+
+  booking-service:
+    image: ghcr.io/obylon/billeterie/booking-service:${TAG:-latest}
+    build: services/booking-service
+    environment:
+      DB_URL: jdbc:postgresql://booking-db:5432/booking
+      CATALOG_URL: http://catalog-service:8081
+    ports: ["127.0.0.1:8082:8082"]
+    depends_on:
+      booking-db: { condition: service_healthy }
+      catalog-service: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8082/actuator/health/readiness"]
+      interval: 5s
+      start_period: 40s
+      retries: 10
+
   api-gateway:
     image: ghcr.io/obylon/billeterie/api-gateway:${TAG:-latest}
     build: services/api-gateway
     environment:
       CATALOG_URL: http://catalog-service:8081
+      BOOKING_URL: http://booking-service:8082
     ports: ["127.0.0.1:8080:8080"]
     depends_on:
       catalog-service: { condition: service_healthy }
+      booking-service: { condition: service_healthy }
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/actuator/health/readiness"]
       interval: 5s
@@ -56,3 +88,4 @@ services:
 
 volumes:
   postgres:
+  booking-db:

@@ -49,3 +49,8 @@ variable "catalog_url" {
   type    = string
   default = "http://catalog-service:8081"
 }
+
+variable "booking_url" {
+  type    = string
+  default = "http://booking-service:8082"
+}

@@ -16,9 +16,10 @@ spring:
             cors-configurations:
               "[/api/**]":
                 allowed-origins: ${ALLOWED_ORIGINS:http://localhost:3000}
-                allowed-methods: GET
+                allowed-methods: GET,POST,DELETE
+                allowed-headers: Content-Type
           routes:
-            # Un bloc par service : /api/catalog/** aujourd'hui, /api/booking/** demain.
+            # Un bloc par service.
             - id: catalog
               uri: ${CATALOG_URL:http://localhost:8081}
               predicates:
@@ -32,6 +33,12 @@ spring:
                     backoff:
                       firstBackoff: 50ms
                       maxBackoff: 500ms
+            # Réservations : écritures comprises, sans nouvel essai automatique (une réservation ne doit pas partir deux fois).
+            - id: booking
+              uri: ${BOOKING_URL:http://localhost:8082}
+              predicates:
+                - Path=/api/booking/**
+                - Method=GET,POST,DELETE
 
 management:
   endpoints:

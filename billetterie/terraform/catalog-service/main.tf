@@ -31,6 +31,6 @@ module "app" {
     memory_limit   = "512Mi"
   }
 
-  # Seule la gateway parle au catalogue.
-  allowed_from = ["api-gateway"]
+  # La gateway et le service de réservation (tarifs, jauge) parlent au catalogue.
+  allowed_from = ["api-gateway", "booking-service"]
 }

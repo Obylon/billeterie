@@ -1,0 +1,163 @@
+package fr.billetterie.booking;
+
+import java.security.SecureRandom;
+import java.time.Clock;
+import java.time.OffsetDateTime;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
+
+import fr.billetterie.booking.Booking.Availability;
+import fr.billetterie.booking.Booking.BookingRequest;
+import fr.billetterie.booking.Booking.BookingView;
+import fr.billetterie.booking.Booking.PerformanceSummary;
+import fr.billetterie.booking.Booking.Status;
+import fr.billetterie.booking.Booking.Ticket;
+import fr.billetterie.booking.Booking.TicketRequest;
+import fr.billetterie.booking.CatalogClient.PerformanceInfo;
+import fr.billetterie.booking.CatalogClient.PriceTier;
+
+@Service
+public class BookingService {
+
+    /** Sans 0/O ni 1/I/L : une référence se lit et se dicte sans ambiguïté. */
+    private static final char[] REFERENCE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789".toCharArray();
+    private static final int REFERENCE_LENGTH = 8;
+
+    private final BookingRepository repository;
+    private final CatalogClient catalog;
+    private final TransactionTemplate transaction;
+    private final Clock clock;
+    private final int maxTickets;
+    private final SecureRandom random = new SecureRandom();
+
+    public BookingService(BookingRepository repository, CatalogClient catalog, TransactionTemplate transaction,
+            Clock clock, @Value("${booking.max-tickets}") int maxTickets) {
+        this.repository = repository;
+        this.catalog = catalog;
+        this.transaction = transaction;
+        this.clock = clock;
+        this.maxTickets = maxTickets;
+    }
+
+    public BookingView book(BookingRequest request) {
+        // Le catalogue est interrogé avant la transaction : aucune connexion à la base n'attend sa réponse.
+        PerformanceInfo performance = catalog.performance(request.performanceId())
+                .orElseThrow(() -> unprocessable("Représentation introuvable"));
+        if (!performance.startsAt().isAfter(OffsetDateTime.now(clock))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "La représentation a déjà commencé");
+        }
+
+        List<Ticket> tickets = price(request.tickets(), performance.prices());
+        int quantity = tickets.stream().mapToInt(Ticket::quantity).sum();
+        if (quantity > maxTickets) {
+            throw unprocessable("Au plus " + maxTickets + " places par réservation");
+        }
+        int total = tickets.stream().mapToInt(t -> t.quantity() * t.unitPriceCents()).sum();
+        PerformanceSummary summary = new PerformanceSummary(performance.id(), performance.eventSlug(),
+                performance.eventTitle(), performance.startsAt(), performance.venue().name(),
+                performance.venue().city());
+        String name = request.customer().name().strip();
+        String email = request.customer().email().strip();
+
+        String reference = transaction.execute(status -> {
+            repository.syncCapacity(performance.id(), performance.capacity());
+            if (!repository.reserve(performance.id(), quantity)) {
+                int remaining = Math.max(performance.capacity() - repository.booked(performance.id()), 0);
+                throw new ResponseStatusException(HttpStatus.CONFLICT, remaining == 0
+                        ? "Complet"
+                        : "Plus assez de places : " + remaining + " restante" + (remaining > 1 ? "s" : ""));
+            }
+            return insertWithUniqueReference(summary, name, email, total, tickets);
+        });
+        return repository.find(reference).orElseThrow().view();
+    }
+
+    /** La réservation, si l'adresse e-mail est celle de la réservation : la référence seule ne suffit pas. */
+    public BookingView find(String reference, String email) {
+        return owned(repository.find(reference), email).view();
+    }
+
+    /** Annule et rend les places. Annuler une réservation déjà annulée ne change rien. */
+    public BookingView cancel(String reference, String email) {
+        return transaction.execute(status -> {
+            BookingRepository.Stored booking = owned(repository.findForUpdate(reference), email);
+            BookingView view = booking.view();
+            if (view.status() == Status.CANCELLED) {
+                return view;
+            }
+            OffsetDateTime now = OffsetDateTime.now(clock);
+            if (!view.performance().startsAt().isAfter(now)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "La représentation a déjà commencé");
+            }
+            repository.cancel(booking.id(), now);
+            repository.release(view.performance().id(), view.tickets().stream().mapToInt(Ticket::quantity).sum());
+            return repository.find(reference).orElseThrow().view();
+        });
+    }
+
+    public Availability availability(UUID performanceId) {
+        PerformanceInfo performance = catalog.performance(performanceId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Représentation introuvable"));
+        int remaining = Math.max(performance.capacity() - repository.booked(performanceId), 0);
+        return new Availability(performanceId, performance.capacity(), remaining);
+    }
+
+    /** Regroupe les lignes d'un même tarif et leur donne le prix du catalogue : le client n'envoie jamais de prix. */
+    private static List<Ticket> price(List<TicketRequest> requested, List<PriceTier> tiers) {
+        Map<String, Integer> quantities = new LinkedHashMap<>();
+        for (TicketRequest ticket : requested) {
+            quantities.merge(ticket.tier().strip(), ticket.quantity(), Integer::sum);
+        }
+        return quantities.entrySet().stream()
+                .map(entry -> new Ticket(entry.getKey(), entry.getValue(), tiers.stream()
+                        .filter(tier -> tier.name().equals(entry.getKey()))
+                        .findFirst()
+                        .orElseThrow(() -> unprocessable("Tarif inconnu pour cette représentation : " + entry.getKey()))
+                        .amountCents()))
+                .toList();
+    }
+
+    private String insertWithUniqueReference(PerformanceSummary performance, String name, String email, int total,
+            List<Ticket> tickets) {
+        for (int attempt = 0; ; attempt++) {
+            String reference = newReference();
+            try {
+                repository.insert(reference, performance, name, email, total, tickets);
+                return reference;
+            }
+            catch (DuplicateKeyException ex) {
+                if (attempt == 2) {
+                    throw ex;
+                }
+            }
+        }
+    }
+
+    private String newReference() {
+        char[] chars = new char[REFERENCE_LENGTH];
+        for (int i = 0; i < chars.length; i++) {
+            chars[i] = REFERENCE_ALPHABET[random.nextInt(REFERENCE_ALPHABET.length)];
+        }
+        return new String(chars);
+    }
+
+    private static BookingRepository.Stored owned(Optional<BookingRepository.Stored> booking, String email) {
+        return booking
+                .filter(b -> email != null && b.email().equalsIgnoreCase(email.strip()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Réservation introuvable"));
+    }
+
+    private static ResponseStatusException unprocessable(String reason) {
+        return new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, reason);
+    }
+}

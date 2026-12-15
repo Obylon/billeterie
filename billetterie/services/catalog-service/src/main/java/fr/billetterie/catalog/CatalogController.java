@@ -3,6 +3,7 @@ package fr.billetterie.catalog;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.UUID;
 
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
@@ -18,6 +19,7 @@ import org.springframework.web.server.ResponseStatusException;
 import fr.billetterie.catalog.Catalog.CategoryCount;
 import fr.billetterie.catalog.Catalog.EventDetail;
 import fr.billetterie.catalog.Catalog.EventPage;
+import fr.billetterie.catalog.Catalog.PerformanceInfo;
 import fr.billetterie.catalog.CatalogRepository.Search;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -57,6 +59,13 @@ public class CatalogController {
     public ResponseEntity<EventDetail> event(@PathVariable String slug) {
         return cached(repository.findBySlug(slug, OffsetDateTime.now())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Spectacle introuvable")));
+    }
+
+    /** Une représentation, passée ou à venir : le service de réservation y lit tarifs et jauge. */
+    @GetMapping("/performances/{id}")
+    public ResponseEntity<PerformanceInfo> performance(@PathVariable UUID id) {
+        return cached(repository.findPerformance(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Représentation introuvable")));
     }
 
     @GetMapping("/categories")

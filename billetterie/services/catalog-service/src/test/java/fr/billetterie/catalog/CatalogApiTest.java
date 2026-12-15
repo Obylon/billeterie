@@ -8,6 +8,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.UUID;
+
+import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -60,6 +63,21 @@ class CatalogApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.performances", hasSize(3)))
                 .andExpect(jsonPath("$.performances[0].prices", hasSize(2)));
+    }
+
+    @Test
+    void returnsOnePerformanceWithCapacity() throws Exception {
+        String body = mvc.perform(get("/api/catalog/events/tout-va-tres-bien"))
+                .andReturn().getResponse().getContentAsString();
+        String id = JsonPath.read(body, "$.performances[0].id");
+
+        mvc.perform(get("/api/catalog/performances/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.eventSlug", is("tout-va-tres-bien")))
+                .andExpect(jsonPath("$.capacity", is(90)))
+                .andExpect(jsonPath("$.prices", hasSize(2)));
+        mvc.perform(get("/api/catalog/performances/{id}", UUID.randomUUID()))
+                .andExpect(status().isNotFound());
     }
 
     @Test

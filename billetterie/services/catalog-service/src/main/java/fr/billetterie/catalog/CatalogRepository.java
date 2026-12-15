@@ -17,6 +17,7 @@ import fr.billetterie.catalog.Catalog.CategoryCount;
 import fr.billetterie.catalog.Catalog.EventDetail;
 import fr.billetterie.catalog.Catalog.EventSummary;
 import fr.billetterie.catalog.Catalog.Performance;
+import fr.billetterie.catalog.Catalog.PerformanceInfo;
 import fr.billetterie.catalog.Catalog.PriceTier;
 import fr.billetterie.catalog.Catalog.Venue;
 
@@ -87,6 +88,21 @@ class CatalogRepository {
             ORDER BY t.amount_cents DESC, t.name
             """;
 
+    private static final String SELECT_PERFORMANCE = """
+            SELECT p.id, p.starts_at, e.slug, e.title, v.name, v.address, v.city, v.capacity
+            FROM performance p
+            JOIN event e ON e.id = p.event_id
+            JOIN venue v ON v.id = p.venue_id
+            WHERE p.id = :id
+            """;
+
+    private static final String SELECT_PERFORMANCE_PRICES = """
+            SELECT name, amount_cents
+            FROM price_tier
+            WHERE performance_id = :id
+            ORDER BY amount_cents DESC, name
+            """;
+
     private static final String SELECT_CATEGORIES = """
             SELECT e.category, count(DISTINCT e.id) AS events
             FROM event e
@@ -132,6 +148,24 @@ class CatalogRepository {
                             rs.getString("description"), rs.getInt("duration_minutes"),
                             performances(id, from));
                 })
+                .optional();
+    }
+
+    Optional<PerformanceInfo> findPerformance(UUID id) {
+        List<PriceTier> prices = jdbc.sql(SELECT_PERFORMANCE_PRICES)
+                .param("id", id)
+                .query((rs, row) -> new PriceTier(rs.getString("name"), rs.getInt("amount_cents")))
+                .list();
+        return jdbc.sql(SELECT_PERFORMANCE)
+                .param("id", id)
+                .query((rs, row) -> new PerformanceInfo(
+                        rs.getObject("id", UUID.class),
+                        rs.getString("slug"),
+                        rs.getString("title"),
+                        rs.getObject("starts_at", OffsetDateTime.class),
+                        new Venue(rs.getString("name"), rs.getString("address"), rs.getString("city")),
+                        rs.getInt("capacity"),
+                        prices))
                 .optional();
     }
 
