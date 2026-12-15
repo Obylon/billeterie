@@ -651,6 +651,8 @@ h1 em, h2 em {
 .pay-note code { color: var(--cream); font-size: 0.95em; white-space: nowrap; }
 .pass-qr { display: block; width: 8.5rem; margin-bottom: 0.4rem; padding: 0.35rem; border-radius: 10px; background: #fff; }
 .pass-qr img { display: block; width: 100%; height: auto; }
+/* Avec un QR code, le tampon passe sous le nom : il ne doit jamais masquer le code à scanner. */
+.pass-stub:has(.pass-qr) .pass-stamp { position: static; translate: none; margin-top: 0.5rem; }
 
 /* Contrôle à l'entrée : lisible d'un coup d'œil, sur un téléphone. */
 .check {
