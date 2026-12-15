@@ -1,6 +1,7 @@
 import { CanvasTexture, SRGBColorSpace } from "three";
 import { CATEGORIES, type Category } from "@/lib/categories";
 import { dateParts, formatPrice, formatTime } from "@/lib/format";
+import { eventImage } from "@/lib/images";
 
 export type TicketData = {
   slug: string;
@@ -18,17 +19,15 @@ export const PERFORATION = 0.79;
 
 const W = 640;
 const H = 1280;
-const M = 44;
-const INK = "#2b0f33";
-const DISPLAY = '"Anybody Variable"';
+const M = 48;
+const INK = "#1a1424";
+const PAPER = "#f6efe2";
+const CREAM = "#f8f1e4";
+const GOLD = "#e8bd74";
+const SERIF = '"Fraunces Variable"';
 const TEXT = '"Schibsted Grotesk Variable"';
 
-const WIDTHS = [
-  "ultra-condensed", "extra-condensed", "condensed", "semi-condensed",
-  "normal", "semi-expanded", "expanded", "extra-expanded",
-];
-
-/** Générateur pseudo-aléatoire : un même spectacle garde toujours le même visuel. */
+/** Générateur pseudo-aléatoire : un même spectacle garde toujours le même code-barres. */
 function seeded(text: string) {
   let h = 2166136261;
   for (const c of text) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
@@ -39,247 +38,155 @@ function seeded(text: string) {
   };
 }
 
-/** Regroupe les petits mots avec le suivant : « La Nuit / des miroirs ». */
-function titleLines(title: string) {
+/** Coupe le texte en lignes d'au plus `max` pixels avec la police courante. */
+function wrap(ctx: CanvasRenderingContext2D, text: string, max: number) {
   const lines: string[] = [];
-  let pending = "";
-  for (const word of title.split(/\s+/)) {
-    pending = pending ? `${pending} ${word}` : word;
-    if (word.length > 3) {
-      lines.push(pending);
-      pending = "";
-    }
+  let line = "";
+  for (const word of text.split(/\s+/)) {
+    const next = line ? `${line} ${word}` : word;
+    if (line && ctx.measureText(next).width > max) {
+      lines.push(line);
+      line = word;
+    } else line = next;
   }
-  if (pending) {
-    if (lines.length) lines[lines.length - 1] += ` ${pending}`;
-    else lines.push(pending);
-  }
+  if (line) lines.push(line);
   return lines;
 }
 
-/** Compose chaque ligne sur toute la largeur, comme une affiche au plomb, en jouant sur la chasse. */
-function drawTitle(ctx: CanvasRenderingContext2D, title: string, bottom: number, maxHeight: number) {
-  const lines = titleLines(title);
-  const width = W - 2 * M;
-  const target = Math.min(150, maxHeight / lines.length / 0.82);
-  const set = lines.map((text) => {
-    let best = { text, font: "", size: 0, miss: Infinity };
-    for (const stretch of WIDTHS) {
-      ctx.font = `850 ${stretch} 100px ${DISPLAY}`;
-      const size = (width / ctx.measureText(text).width) * 100;
-      const miss = Math.abs(Math.log(size / target));
-      if (miss < best.miss) best = { text, font: stretch, size: Math.min(size, target * 1.25), miss };
-    }
-    return best;
-  });
-  let y = bottom;
-  ctx.textAlign = "left";
-  for (const line of set.reverse()) {
-    ctx.font = `850 ${line.font} ${line.size}px ${DISPLAY}`;
-    ctx.fillText(line.text, M - line.size * 0.03, y);
-    y -= line.size * 0.84;
-  }
-  return y;
-}
-
-type Art = (ctx: CanvasRenderingContext2D, w: number, h: number, rnd: () => number, paper: string) => void;
-
-const ART: Record<Category, Art> = {
-  // Ondes d'un haut-parleur
-  CONCERT(ctx, w, h, rnd, paper) {
-    const x = w * (0.25 + rnd() * 0.5);
-    const y = h * (0.45 + rnd() * 0.3);
-    for (let i = 11; i >= 0; i--) {
-      ctx.fillStyle = i % 2 ? INK : paper;
-      ctx.beginPath();
-      ctx.ellipse(x + i * 6 * (rnd() - 0.5), y, 22 + i * 44, 22 + i * (36 + rnd() * 8), 0, 0, 7);
-      if (i < 9) ctx.fill();
-    }
-  },
-  // Rideau qui s'ouvre
-  THEATRE(ctx, w, h, rnd, paper) {
-    const open = 0.16 + rnd() * 0.16;
-    ctx.fillStyle = paper;
-    ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = INK;
-    ctx.beginPath();
-    ctx.ellipse(w / 2, h, w * open * 1.1, h * 0.12, 0, 0, 7);
-    ctx.fill();
-    for (const side of [-1, 1]) {
-      for (let i = 0; i < 7; i++) {
-        const top = w / 2 + side * (w / 14) * i;
-        const bottom = w / 2 + side * w * (open + ((0.5 - open) / 7) * i);
-        const step = (w / 14) * side;
-        const foot = ((w * (0.5 - open)) / 7) * side;
-        ctx.fillStyle = i % 2 ? INK : CATEGORIES.THEATRE.gel;
-        ctx.beginPath();
-        ctx.moveTo(top, 0);
-        ctx.bezierCurveTo(top, h * 0.5, bottom, h * 0.45, bottom, h);
-        ctx.lineTo(bottom + foot + side, h);
-        ctx.bezierCurveTo(bottom + foot, h * 0.45, top + step, h * 0.5, top + step + side, 0);
-        ctx.fill();
-      }
-    }
-  },
-  // Soleil et foule
-  FESTIVAL(ctx, w, h, rnd, paper) {
-    const x = w * (0.35 + rnd() * 0.3);
-    const y = h * 0.68;
-    const rays = 14 + Math.floor(rnd() * 8);
-    ctx.fillStyle = paper;
-    for (let i = 0; i < rays; i++) {
-      const a = (i / rays) * Math.PI * 2;
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.arc(x, y, w * 1.3, a, a + Math.PI / rays);
-      ctx.fill();
-    }
-    ctx.fillStyle = INK;
-    ctx.beginPath();
-    ctx.arc(x, y, w * 0.22, 0, 7);
-    ctx.fill();
-    for (let i = -1; i < 13; i++) {
-      const r = 26 + rnd() * 16;
-      ctx.beginPath();
-      ctx.arc(i * 54 + rnd() * 20, h - rnd() * 34, r, 0, 7);
-      ctx.fill();
-    }
-    ctx.fillRect(0, h - 14, w, 14);
-  },
-  // Éclats de rire
-  HUMOUR(ctx, w, h, rnd, paper) {
-    const size = w / 3;
-    for (let row = 0; row < 4; row++) {
-      for (let col = 0; col < 3; col++) {
-        const x = (col + 0.5) * size;
-        const y = (row + 0.5) * (h / 3.4);
-        ctx.save();
-        ctx.translate(x, y);
-        ctx.rotate((rnd() - 0.5) * 1.6);
-        const dark = (row + col) % 2 === 0;
-        ctx.fillStyle = dark ? INK : paper;
-        ctx.beginPath();
-        ctx.arc(0, -size * 0.12, size * 0.42, 0, Math.PI);
-        ctx.fill();
-        ctx.fillStyle = dark ? paper : INK;
-        ctx.fillRect(-size * 0.3, -size * 0.12, size * 0.6, size * 0.09);
-        ctx.restore();
-      }
-    }
-  },
-  // Balcons d'une salle à l'italienne
-  OPERA(ctx, w, h, rnd, paper) {
-    const rows = 4;
-    const rowHeight = h / rows;
-    for (let row = 0; row < rows; row++) {
-      const count = 3 + row;
-      const cell = w / count;
-      for (let i = 0; i < count; i++) {
-        const x = i * cell + cell * 0.14;
-        const aw = cell * 0.72;
-        const y = row * rowHeight + rowHeight * 0.14;
-        ctx.fillStyle = rnd() > 0.3 ? INK : paper;
-        ctx.beginPath();
-        ctx.moveTo(x, y + rowHeight * 0.66);
-        ctx.lineTo(x, y + aw / 2);
-        ctx.arc(x + aw / 2, y + aw / 2, aw / 2, Math.PI, 0);
-        ctx.lineTo(x + aw, y + rowHeight * 0.66);
-        ctx.fill();
-      }
-      ctx.fillStyle = paper;
-      ctx.fillRect(0, (row + 1) * rowHeight - rowHeight * 0.15, w, rowHeight * 0.09);
-    }
-  },
-  // Trajectoires
-  DANSE(ctx, w, h, rnd, paper) {
-    ctx.lineCap = "round";
-    const sway = 0.5 + rnd() * 0.5;
-    for (let i = 0; i < 9; i++) {
-      const t = i / 8;
-      ctx.strokeStyle = i % 2 ? paper : INK;
-      ctx.lineWidth = 30;
-      ctx.beginPath();
-      ctx.moveTo(-40, h * (0.1 + t * 1.1));
-      ctx.bezierCurveTo(w * 0.35, h * (t * 1.4 - sway), w * 0.5, h * (1.1 + t * 0.4), w + 40, h * (t * 1.1 - 0.35));
-      ctx.stroke();
-    }
-    ctx.fillStyle = INK;
-    ctx.beginPath();
-    ctx.arc(w * (0.62 + rnd() * 0.2), h * 0.24, 50, 0, 7);
-    ctx.fill();
-  },
-};
-
-function mix(hex: string, amount: number) {
-  const channel = (i: number) => parseInt(hex.slice(i, i + 2), 16);
-  const blend = (v: number) => Math.round(255 - (255 - v) * amount);
-  return `rgb(${blend(channel(1))},${blend(channel(3))},${blend(channel(5))})`;
-}
-
 /** Réduit le corps jusqu'à ce que le texte tienne sur une ligne. */
-function fitText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, weight: number, size: number, max: number) {
-  do ctx.font = `${weight} ${size}px ${TEXT}`;
+function fitText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, font: (size: number) => string, size: number, max: number) {
+  do ctx.font = font(size);
   while (ctx.measureText(text).width > max && --size > 14);
   ctx.fillText(text, x, y);
 }
 
+/** Dessine l'image en la recadrant pour couvrir le rectangle, comme object-fit: cover. */
+function cover(ctx: CanvasRenderingContext2D, image: HTMLImageElement, w: number, h: number) {
+  const scale = Math.max(w / image.width, h / image.height);
+  const iw = image.width * scale;
+  const ih = image.height * scale;
+  ctx.drawImage(image, (w - iw) / 2, (h - ih) * 0.4, iw, ih);
+}
+
 export async function loadTicketFonts() {
   await Promise.all([
-    document.fonts.load(`850 expanded 40px ${DISPLAY}`),
+    document.fonts.load(`400 80px ${SERIF}`),
+    document.fonts.load(`italic 400 40px ${SERIF}`),
     document.fonts.load(`600 40px ${TEXT}`),
   ]);
 }
 
-export function createTicketTexture(ticket: TicketData): CanvasTexture {
+const images = new Map<string, Promise<HTMLImageElement | null>>();
+
+/** Charge la photo d'un spectacle une seule fois ; null si elle n'existe pas ou ne se charge pas. */
+export function loadTicketImage(slug: string) {
+  const src = eventImage(slug);
+  if (!src) return Promise.resolve(null);
+  let pending = images.get(src);
+  if (!pending) {
+    pending = new Promise((resolve) => {
+      const image = new Image();
+      image.decoding = "async";
+      image.onload = () => resolve(image);
+      image.onerror = () => resolve(null);
+      image.src = src;
+    });
+    images.set(src, pending);
+  }
+  return pending;
+}
+
+export function createTicketTexture(ticket: TicketData, image: HTMLImageElement | null): CanvasTexture {
   const canvas = document.createElement("canvas");
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext("2d")!;
   const { gel, label } = CATEGORIES[ticket.category];
-  const paper = mix(gel, 0.1);
   const cut = H * PERFORATION;
 
-  ctx.fillStyle = paper;
+  // Le papier
+  ctx.fillStyle = PAPER;
   ctx.beginPath();
-  ctx.roundRect(0, 0, W, H, 18);
+  ctx.roundRect(0, 0, W, H, 22);
   ctx.fill();
 
-  ctx.fillStyle = INK;
-  const titleTop = drawTitle(ctx, ticket.title, cut - 150, 330);
-
-  const artBottom = titleTop - 26;
+  // L'affiche : la photo à fond perdu, assombrie vers le bas pour porter le texte.
   ctx.save();
   ctx.beginPath();
-  ctx.rect(M, M, W - 2 * M, artBottom - M);
+  ctx.roundRect(0, 0, W, cut, [22, 22, 0, 0]);
   ctx.clip();
-  ctx.translate(M, M);
-  ctx.fillStyle = gel;
-  ctx.fillRect(0, 0, W, H);
-  ART[ticket.category](ctx, W - 2 * M, artBottom - M, seeded(ticket.slug), paper);
+  if (image) cover(ctx, image, W, cut);
+  else {
+    const fill = ctx.createLinearGradient(0, 0, W, cut);
+    fill.addColorStop(0, gel);
+    fill.addColorStop(1, INK);
+    ctx.fillStyle = fill;
+    ctx.fillRect(0, 0, W, cut);
+  }
+  const shade = ctx.createLinearGradient(0, cut * 0.3, 0, cut);
+  shade.addColorStop(0, "rgba(18,14,28,0)");
+  shade.addColorStop(0.55, "rgba(18,14,28,0.72)");
+  shade.addColorStop(1, "rgba(18,14,28,0.96)");
+  ctx.fillStyle = shade;
+  ctx.fillRect(0, 0, W, cut);
   ctx.restore();
 
-  ctx.fillStyle = INK;
+  // Catégorie, en haut à gauche
+  ctx.font = `600 22px ${TEXT}`;
+  ctx.letterSpacing = "4px";
+  const tag = label.toUpperCase();
+  const tagWidth = ctx.measureText(tag).width + 36;
+  ctx.fillStyle = "rgba(18,14,28,0.55)";
+  ctx.beginPath();
+  ctx.roundRect(M, M, tagWidth, 46, 23);
+  ctx.fill();
+  ctx.fillStyle = gel;
+  ctx.beginPath();
+  ctx.arc(M + 22, M + 23, 6, 0, 7);
+  ctx.fill();
+  ctx.fillStyle = CREAM;
   ctx.textAlign = "left";
-  fitText(ctx, ticket.performer, M, cut - 92, 650, 33, W - 2 * M);
-  fitText(ctx, ticket.venue ? `${ticket.venue}, ${ticket.city}` : label, M, cut - 50, 450, 29, W - 2 * M);
+  ctx.fillText(tag, M + 36, M + 31);
+  ctx.letterSpacing = "0px";
+
+  // Titre, compagnie et salle, posés sur le bas de la photo
+  let size = 92;
+  let lines: string[];
+  do {
+    ctx.font = `400 ${size}px ${SERIF}`;
+    lines = wrap(ctx, ticket.title, W - 2 * M);
+    size -= 4;
+  } while (lines.length > 3 && size > 40);
+  size += 4;
+  ctx.fillStyle = GOLD;
+  fitText(ctx, ticket.venue ? `${ticket.venue}, ${ticket.city}` : ticket.performer, M, cut - 46, (s) => `500 ${s}px ${TEXT}`, 26, W - 2 * M);
+  ctx.fillStyle = CREAM;
+  fitText(ctx, ticket.performer, M, cut - 88, (s) => `italic 400 ${s}px ${SERIF}`, 36, W - 2 * M);
+  ctx.font = `400 ${size}px ${SERIF}`;
+  let y = cut - 140;
+  for (const line of [...lines].reverse()) {
+    ctx.fillText(line, M - 3, y);
+    y -= size * 0.98;
+  }
 
   // Souche
+  ctx.fillStyle = INK;
   if (ticket.date) {
     const { day, month } = dateParts(ticket.date);
-    ctx.font = `850 normal 158px ${DISPLAY}`;
-    ctx.fillText(day, M - 6, H - 72);
-    const x = M + ctx.measureText(day).width + 14;
-    ctx.font = `650 40px ${TEXT}`;
+    ctx.font = `300 150px ${SERIF}`;
+    ctx.fillText(day, M - 6, H - 70);
+    const x = M + ctx.measureText(day).width + 18;
+    ctx.font = `italic 400 42px ${SERIF}`;
     ctx.fillText(month, x, H - 146);
-    ctx.font = `450 32px ${TEXT}`;
+    ctx.font = `450 30px ${TEXT}`;
     ctx.fillText(formatTime(ticket.date), x, H - 106);
     if (ticket.priceFromCents != null) ctx.fillText(`dès ${formatPrice(ticket.priceFromCents)}`, x, H - 68);
   }
   const rnd = seeded(`${ticket.slug}#`);
-  for (let y = cut + 52; y < H - 58; ) {
-    const bar = 2 + Math.floor(rnd() * 4) * 2;
-    ctx.fillRect(W - M - 104, y, 104, Math.min(bar, H - 58 - y));
-    y += bar + 3 + Math.floor(rnd() * 3) * 2;
+  for (let bar = cut + 56; bar < H - 60; ) {
+    const thick = 2 + Math.floor(rnd() * 4) * 2;
+    ctx.fillRect(W - M - 96, bar, 96, Math.min(thick, H - 60 - bar));
+    bar += thick + 3 + Math.floor(rnd() * 3) * 2;
   }
 
   // Encoches et perforation : de vrais trous dans la matière.
@@ -291,7 +198,7 @@ export function createTicketTexture(ticket: TicketData): CanvasTexture {
   }
   for (let x = 46; x < W - 36; x += 22) {
     ctx.beginPath();
-    ctx.arc(x, cut, 5, 0, 7);
+    ctx.arc(x, cut, 4.5, 0, 7);
     ctx.fill();
   }
 

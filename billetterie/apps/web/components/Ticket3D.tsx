@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CanvasTexture, DoubleSide, type Group, MathUtils, MeshStandardMaterial, PlaneGeometry, type Texture,
 } from "three";
-import { createTicketTexture, loadTicketFonts, PERFORATION, type TicketData } from "./ticketTexture";
+import { createTicketTexture, loadTicketFonts, loadTicketImage, PERFORATION, type TicketData } from "./ticketTexture";
 
 export const TICKET_W = 1.5;
 export const TICKET_H = 3;
@@ -75,9 +75,9 @@ export function Ticket3D({ ticket, flex, torn = false, stub = "falls", still = f
   useEffect(() => {
     let cancelled = false;
     let created: CanvasTexture | undefined;
-    loadTicketFonts().then(() => {
+    Promise.all([loadTicketImage(ticket.slug), loadTicketFonts()]).then(([image]) => {
       if (cancelled) return;
-      created = createTicketTexture(ticket);
+      created = createTicketTexture(ticket, image);
       material.map = created;
       material.needsUpdate = true;
       setTexture(created);

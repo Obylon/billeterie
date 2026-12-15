@@ -6,6 +6,7 @@ import { EventTicket } from "@/components/EventTicket";
 import { getEvent } from "@/lib/api";
 import { CATEGORIES } from "@/lib/categories";
 import { dateParts, formatDuration, formatPrice, formatTime } from "@/lib/format";
+import { eventImage } from "@/lib/images";
 
 const loadEvent = cache(getEvent);
 
@@ -21,8 +22,11 @@ export default async function EventPage({ params }: PageProps<"/evenements/[slug
   const next = event.performances[0];
   const prices = event.performances.flatMap(({ prices }) => prices.map(({ amountCents }) => amountCents));
 
+  const image = eventImage(event.slug);
+
   return (
     <article className="detail">
+      {image && <div className="backdrop" style={{ backgroundImage: `url(${image})` }} aria-hidden="true" />}
       <EventTicket
         ticket={{
           slug: event.slug,

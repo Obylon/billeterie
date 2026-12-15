@@ -1,4 +1,3 @@
-import "@fontsource-variable/anybody/standard.css";
 import "@fontsource-variable/schibsted-grotesk/index.css";
 import "@fontsource-variable/fraunces/full.css";
 import "@fontsource-variable/fraunces/full-italic.css";

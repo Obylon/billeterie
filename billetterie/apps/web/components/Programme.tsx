@@ -7,6 +7,7 @@ import { type CSSProperties, useEffect, useRef, useTransition } from "react";
 import type { CategoryCount, EventPage, EventSummary } from "@/lib/api";
 import { CATEGORIES, type Category, lightStage } from "@/lib/categories";
 import { dateParts, formatPrice, formatRun } from "@/lib/format";
+import { eventImage } from "@/lib/images";
 import { PAGE_SIZE } from "@/lib/pagination";
 
 
@@ -116,7 +117,7 @@ export function Programme({ page, categories, cities, selected }: Props) {
         </div>
       ) : (
         <MotionConfig reducedMotion="user" transition={{ type: "spring", stiffness: 420, damping: 38 }}>
-          <ul className="rows" aria-busy={pending}>
+          <ul className="cards" aria-busy={pending}>
             <AnimatePresence initial={false} mode="popLayout">
               {page.items.map((event) => (
                 <motion.li
@@ -126,7 +127,7 @@ export function Programme({ page, categories, cities, selected }: Props) {
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
                 >
-                  <Row event={event} />
+                  <Card event={event} />
                 </motion.li>
               ))}
             </AnimatePresence>
@@ -148,29 +149,29 @@ export function Programme({ page, categories, cities, selected }: Props) {
   );
 }
 
-function Row({ event }: { event: EventSummary }) {
+function Card({ event }: { event: EventSummary }) {
   const { day, month, weekday } = dateParts(event.nextDate);
   const category = CATEGORIES[event.category];
+  const image = eventImage(event.slug);
   return (
-    <Link href={`/evenements/${event.slug}`} className="row" style={{ "--gel": category.gel } as CSSProperties}>
-      <span className="row-stub">
-        <span className="row-weekday">{weekday}</span>
-        <span className="row-day">{day}</span>
-        <span>{month}</span>
-      </span>
-      <span className="row-body">
-        <span className="row-main">
-          <span className="row-title">{event.title}</span>
-          <span>{event.performer}</span>
+    <Link href={`/evenements/${event.slug}`} className="card" style={{ "--gel": category.gel } as CSSProperties}>
+      <span className="card-media">
+        {image && <img src={image} alt="" loading="lazy" decoding="async" />}
+        <span className="card-tag">{category.label}</span>
+        <span className="card-date">
+          <span className="card-weekday">{weekday}</span>
+          <span className="card-day">{day}</span>
+          <span className="card-month">{month}</span>
         </span>
-        <span className="row-place">
+      </span>
+      <span className="card-body">
+        <span className="card-title">{event.title}</span>
+        <span className="card-performer">{event.performer}</span>
+        <span className="card-meta">
           <span>{event.venue}, {event.city}</span>
           <span>{formatRun(event.nextDate, event.lastDate, event.performanceCount)}</span>
         </span>
-        <span className="row-end">
-          <span className="row-category">{category.label}</span>
-          {event.priceFromCents != null && <span>dès {formatPrice(event.priceFromCents)}</span>}
-        </span>
+        {event.priceFromCents != null && <span className="card-price">dès {formatPrice(event.priceFromCents)}</span>}
       </span>
     </Link>
   );

@@ -8,6 +8,7 @@ import { type MouseEvent, type PointerEvent, useEffect, useRef, useState } from 
 import type { EventSummary } from "@/lib/api";
 import { lightStage } from "@/lib/categories";
 import { formatPrice, formatRun } from "@/lib/format";
+import { eventImage } from "@/lib/images";
 import { SceneBoundary } from "./SceneBoundary";
 import { useOnScreen } from "./useOnScreen";
 
@@ -69,6 +70,18 @@ export function Stage({ events, lit }: { events: EventSummary[]; lit: boolean })
 
   return (
     <section ref={section} className="stage" aria-label="À l'affiche">
+      <AnimatePresence initial={false}>
+        <motion.div
+          key={focused.id}
+          className="backdrop"
+          style={{ backgroundImage: eventImage(focused.slug) ? `url(${eventImage(focused.slug)})` : undefined }}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: still ? 0 : 1.1 }}
+          aria-hidden="true"
+        />
+      </AnimatePresence>
       <div
         className="stage-scene"
         aria-hidden="true"
