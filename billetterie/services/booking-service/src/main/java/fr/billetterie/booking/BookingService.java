@@ -36,15 +36,17 @@ public class BookingService {
     private final BookingRepository repository;
     private final CatalogClient catalog;
     private final TransactionTemplate transaction;
+    private final NotificationClient notifications;
     private final Clock clock;
     private final int maxTickets;
     private final SecureRandom random = new SecureRandom();
 
     public BookingService(BookingRepository repository, CatalogClient catalog, TransactionTemplate transaction,
-            Clock clock, @Value("${booking.max-tickets}") int maxTickets) {
+            NotificationClient notifications, Clock clock, @Value("${booking.max-tickets}") int maxTickets) {
         this.repository = repository;
         this.catalog = catalog;
         this.transaction = transaction;
+        this.notifications = notifications;
         this.clock = clock;
         this.maxTickets = maxTickets;
     }
@@ -79,7 +81,9 @@ public class BookingService {
             }
             return insertWithUniqueReference(summary, name, email, total, tickets);
         });
-        return repository.find(reference).orElseThrow().view();
+        BookingView booking = repository.find(reference).orElseThrow().view();
+        notifications.bookingConfirmed(booking, email);
+        return booking;
     }
 
     /** La réservation, si l'adresse e-mail est celle de la réservation : la référence seule ne suffit pas. */
@@ -89,7 +93,8 @@ public class BookingService {
 
     /** Annule et rend les places. Annuler une réservation déjà annulée ne change rien. */
     public BookingView cancel(String reference, String email) {
-        return transaction.execute(status -> {
+        boolean[] cancelledNow = {false};
+        BookingView cancelled = transaction.execute(status -> {
             BookingRepository.Stored booking = owned(repository.findForUpdate(reference), email);
             BookingView view = booking.view();
             if (view.status() == Status.CANCELLED) {
@@ -101,8 +106,13 @@ public class BookingService {
             }
             repository.cancel(booking.id(), now);
             repository.release(view.performance().id(), view.tickets().stream().mapToInt(Ticket::quantity).sum());
+            cancelledNow[0] = true;
             return repository.find(reference).orElseThrow().view();
         });
+        if (cancelledNow[0]) {
+            notifications.bookingCancelled(cancelled, email.strip());
+        }
+        return cancelled;
     }
 
     public Availability availability(UUID performanceId) {

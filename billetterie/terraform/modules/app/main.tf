@@ -22,8 +22,17 @@ resource "kubernetes_service_v1" "this" {
   spec {
     selector = local.labels
     port {
+      name        = length(var.extra_ports) > 0 ? "http" : null
       port        = var.port
       target_port = var.port
+    }
+    dynamic "port" {
+      for_each = var.extra_ports
+      content {
+        name        = port.key
+        port        = port.value
+        target_port = port.value
+      }
     }
   }
 }
@@ -93,6 +102,14 @@ resource "kubernetes_deployment_v1" "this" {
 
           port {
             container_port = var.port
+          }
+
+          dynamic "port" {
+            for_each = var.extra_ports
+            content {
+              name           = port.key
+              container_port = port.value
+            }
           }
 
           startup_probe {

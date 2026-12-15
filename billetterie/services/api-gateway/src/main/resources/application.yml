@@ -39,6 +39,12 @@ spring:
               predicates:
                 - Path=/api/booking/**
                 - Method=GET,POST,DELETE
+            # Paiements (Stripe) : pas de nouvel essai non plus.
+            - id: payment
+              uri: ${PAYMENT_URL:http://localhost:8083}
+              predicates:
+                - Path=/api/payment/**
+                - Method=GET,POST
 
 management:
   endpoints:

@@ -14,6 +14,7 @@ module "app" {
   env = {
     CATALOG_URL     = var.catalog_url
     BOOKING_URL     = var.booking_url
+    PAYMENT_URL     = var.payment_url
     ALLOWED_ORIGINS = "http://${var.host},https://${var.host}"
   }
 

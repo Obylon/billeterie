@@ -14,6 +14,7 @@ module "app" {
 
   env = {
     CATALOG_URL         = var.catalog_url
+    NOTIFICATION_URL    = var.notification_url
     BOOKING_MAX_TICKETS = tostring(var.max_tickets)
   }
 
@@ -34,6 +35,6 @@ module "app" {
     memory_limit   = "512Mi"
   }
 
-  # Seule la gateway parle au service de réservation.
-  allowed_from = ["api-gateway"]
+  # La gateway, et le service de paiement qui vérifie les réservations.
+  allowed_from = ["api-gateway", "payment-service"]
 }

@@ -2,6 +2,7 @@ name: billetterie
 
 # docker compose pull && docker compose up    images publiées sur GitHub (TAG=sha-xxxxxxx pour une version précise)
 # docker compose up --build                    images reconstruites depuis le code local
+# Paiement en ligne : mettre STRIPE_SECRET_KEY=sk_test_... dans un fichier .env à côté de ce fichier (ignoré par git).
 
 services:
   postgres:
@@ -51,6 +52,7 @@ services:
     environment:
       DB_URL: jdbc:postgresql://booking-db:5432/booking
       CATALOG_URL: http://catalog-service:8081
+      NOTIFICATION_URL: http://notification-service:8084
     ports: ["127.0.0.1:8082:8082"]
     depends_on:
       booking-db: { condition: service_healthy }
@@ -61,16 +63,67 @@ services:
       start_period: 40s
       retries: 10
 
+  # Le service de paiement (Node.js) a sa propre base et passe par Stripe en mode test.
+  payment-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: payment
+      POSTGRES_USER: payment
+      POSTGRES_PASSWORD: payment
+    ports: ["127.0.0.1:5434:5432"]
+    volumes: ["payment-db:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "payment"]
+      interval: 5s
+      retries: 10
+
+  payment-service:
+    image: ghcr.io/obylon/billeterie/payment-service:${TAG:-latest}
+    build: services/payment-service
+    environment:
+      DB_HOST: payment-db
+      DB_PORT: 5432
+      BOOKING_URL: http://booking-service:8082
+      NOTIFICATION_URL: http://notification-service:8084
+      SITE_URL: http://localhost:3000
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+    ports: ["127.0.0.1:8083:8083"]
+    depends_on:
+      payment-db: { condition: service_healthy }
+      booking-service: { condition: service_healthy }
+
+  # E-mails (Python), envoyés à Mailpit : une boîte de test lisible sur http://localhost:8025.
+  notification-service:
+    image: ghcr.io/obylon/billeterie/notification-service:${TAG:-latest}
+    build: services/notification-service
+    environment:
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      SITE_URL: http://localhost:3000
+    ports: ["127.0.0.1:8084:8084"]
+    depends_on:
+      mailpit: { condition: service_healthy }
+
+  mailpit:
+    image: axllent/mailpit:v1.35
+    ports: ["127.0.0.1:8025:8025"]
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      retries: 10
+
   api-gateway:
     image: ghcr.io/obylon/billeterie/api-gateway:${TAG:-latest}
     build: services/api-gateway
     environment:
       CATALOG_URL: http://catalog-service:8081
       BOOKING_URL: http://booking-service:8082
+      PAYMENT_URL: http://payment-service:8083
     ports: ["127.0.0.1:8080:8080"]
     depends_on:
       catalog-service: { condition: service_healthy }
       booking-service: { condition: service_healthy }
+      payment-service: { condition: service_healthy }
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/actuator/health/readiness"]
       interval: 5s
@@ -89,3 +142,4 @@ services:
 volumes:
   postgres:
   booking-db:
+  payment-db:

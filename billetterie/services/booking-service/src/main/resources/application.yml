@@ -24,6 +24,10 @@ spring:
 catalog:
   url: ${CATALOG_URL:http://localhost:8081}
 
+# Service de notifications (e-mails) ; vide pour n'en envoyer aucune.
+notification:
+  url: ${NOTIFICATION_URL:}
+
 booking:
   # Nombre maximal de places dans une même réservation.
   max-tickets: ${BOOKING_MAX_TICKETS:10}

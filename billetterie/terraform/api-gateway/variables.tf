@@ -54,3 +54,8 @@ variable "booking_url" {
   type    = string
   default = "http://booking-service:8082"
 }
+
+variable "payment_url" {
+  type    = string
+  default = "http://payment-service:8083"
+}

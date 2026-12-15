@@ -57,6 +57,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<Result<T>> {
   const problem = await response.json().catch(() => null);
   const message =
     response.status === 400 ? "Vérifiez les informations saisies."
+    : response.status === 502 ? "Stripe ne répond pas. Réessayez dans un instant."
     : response.status >= 500 ? UNAVAILABLE
     : problem?.detail ?? "La demande n'a pas abouti.";
   return { ok: false, status: response.status, message };
@@ -90,3 +91,22 @@ export async function rememberBooking(reference: string, email: string) {
 export async function rememberedEmail(reference: string) {
   return (await cookies()).get(cookieName(reference))?.value;
 }
+
+export type Payment = {
+  reference: string;
+  status: "UNPAID" | "PENDING" | "PAID" | "REFUNDED";
+  amountCents: number;
+  paidAt: string | null;
+  refundedAt: string | null;
+  /** Faux si le service de paiement n'a pas de clé Stripe. */
+  online: boolean;
+};
+
+const json = (body: unknown) => ({ method: "POST", body: JSON.stringify(body) });
+
+export const getPayment = (reference: string, email: string) =>
+  call<Payment>(`/payment/bookings/${ref(reference)}?email=${mail(email)}`);
+export const startCheckout = (reference: string, email: string) =>
+  call<{ url: string }>(`/payment/bookings/${ref(reference)}/checkout`, json({ email: email.trim() }));
+export const refundPayment = (reference: string, email: string) =>
+  call<Payment>(`/payment/bookings/${ref(reference)}/refund`, json({ email: email.trim() }));

@@ -1,0 +1,74 @@
+import Stripe from "stripe";
+import { HttpError } from "./clients.js";
+
+/** Refuse toute clé de production : ce service ne doit encaisser que des paiements de test. */
+export function assertTestKey(key) {
+  if (/^(sk|rk)_live_/.test(key ?? "")) {
+    throw new Error("STRIPE_SECRET_KEY est une clé de production : seules les clés de test (sk_test_…) sont acceptées");
+  }
+}
+
+const unavailable = (error) => {
+  const detail = error?.type === "StripeInvalidRequestError" ? `Stripe : ${error.message}` : "Stripe ne répond pas";
+  return new HttpError(502, detail);
+};
+
+/** Ce que le service attend d'un prestataire de paiement : ici Stripe Checkout, remplaçable dans les tests. */
+export function stripeGateway(secretKey) {
+  assertTestKey(secretKey);
+  const stripe = new Stripe(secretKey, {
+    maxNetworkRetries: 2,
+    timeout: 10_000,
+    httpClient: Stripe.createFetchHttpClient(),
+  });
+
+  return {
+    async createCheckout({ reference, email, lines, successUrl, cancelUrl }) {
+      try {
+        const session = await stripe.checkout.sessions.create(
+          {
+            mode: "payment",
+            customer_email: email,
+            client_reference_id: reference,
+            metadata: { reference },
+            payment_intent_data: { metadata: { reference } },
+            line_items: lines.map(({ name, description, quantity, unitAmountCents }) => ({
+              quantity,
+              price_data: { currency: "eur", unit_amount: unitAmountCents, product_data: { name, description } },
+            })),
+            success_url: successUrl,
+            cancel_url: cancelUrl,
+            expires_at: Math.floor(Date.now() / 1000) + 30 * 60,
+            locale: "fr",
+          },
+        );
+        return { id: session.id, url: session.url };
+      } catch (error) {
+        throw unavailable(error);
+      }
+    },
+
+    async getCheckout(id) {
+      try {
+        const session = await stripe.checkout.sessions.retrieve(id);
+        return {
+          id: session.id,
+          paid: session.payment_status === "paid",
+          expired: session.status === "expired",
+          paymentIntent: typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent?.id ?? null,
+        };
+      } catch (error) {
+        throw unavailable(error);
+      }
+    },
+
+    async refund(paymentIntent, idempotencyKey) {
+      try {
+        await stripe.refunds.create({ payment_intent: paymentIntent }, { idempotencyKey });
+      } catch (error) {
+        if (error?.code === "charge_already_refunded") return;
+        throw unavailable(error);
+      }
+    },
+  };
+}

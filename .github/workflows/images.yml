@@ -1,5 +1,5 @@
-# Construit les images des trois applications et les publie sur le registre de GitHub :
-#   ghcr.io/<propriétaire>/billeterie/{catalog-service,booking-service,api-gateway,web}
+# Construit les images des applications et les publie sur le registre de GitHub :
+#   ghcr.io/<propriétaire>/billeterie/{catalog-service,booking-service,payment-service,notification-service,api-gateway,web}
 #
 # Tags publiés : nom de la branche, sha-<commit>, version pour un tag git vX.Y.Z (v0.2.0 -> 0.2.0),
 # et latest sur la branche par défaut.
@@ -36,6 +36,10 @@ jobs:
             context: billetterie/services/catalog-service
           - app: booking-service
             context: billetterie/services/booking-service
+          - app: payment-service
+            context: billetterie/services/payment-service
+          - app: notification-service
+            context: billetterie/services/notification-service
           - app: api-gateway
             context: billetterie/services/api-gateway
           - app: web

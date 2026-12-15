@@ -4,6 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -62,6 +66,9 @@ class BookingApiTest {
     @MockitoBean
     CatalogClient catalog;
 
+    @MockitoBean
+    NotificationClient notifications;
+
     /** Une nouvelle représentation par test : les places vendues ne se mélangent pas d'un test à l'autre. */
     UUID performance;
 
@@ -87,6 +94,7 @@ class BookingApiTest {
                 .andExpect(jsonPath("$.performance.eventTitle", is("Le Dernier Métro fantôme")))
                 .andReturn().getResponse().getContentAsString();
         String reference = JsonPath.read(body, "$.reference");
+        verify(notifications).bookingConfirmed(argThat(b -> b.reference().equals(reference)), eq("ada@example.org"));
 
         mvc.perform(get("/api/booking/bookings/{ref}", reference).param("email", "ADA@example.org"))
                 .andExpect(status().isOk())
@@ -115,6 +123,7 @@ class BookingApiTest {
         }
         mvc.perform(get("/api/booking/performances/{id}/availability", performance))
                 .andExpect(jsonPath("$.remaining", is(5)));
+        verify(notifications, times(1)).bookingCancelled(argThat(b -> b.reference().equals(reference)), eq("ada@example.org"));
     }
 
     @Test

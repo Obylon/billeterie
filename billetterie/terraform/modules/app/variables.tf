@@ -27,6 +27,12 @@ variable "port" {
   type = number
 }
 
+variable "extra_ports" {
+  description = "Ports supplémentaires du Service et du conteneur : nom = port (ex. smtp = 1025)."
+  type        = map(number)
+  default     = {}
+}
+
 variable "env" {
   description = "Variables d'environnement en clair."
   type        = map(string)

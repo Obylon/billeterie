@@ -1,7 +1,15 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { cancelBooking, findBooking, rememberBooking, rememberedEmail } from "@/lib/booking";
+import {
+  cancelBooking,
+  findBooking,
+  getPayment,
+  refundPayment,
+  rememberBooking,
+  rememberedEmail,
+  startCheckout,
+} from "@/lib/booking";
 
 export type LookupState = { error?: string };
 
@@ -18,11 +26,36 @@ export async function lookup(_: LookupState, form: FormData): Promise<LookupStat
   redirect(`/reservations/${reference}`);
 }
 
-export async function cancel(reference: string, _: LookupState): Promise<LookupState> {
+async function emailFor(reference: string) {
   const email = await rememberedEmail(reference);
   if (!email) redirect(`/reservations?reference=${encodeURIComponent(reference)}`);
+  return email;
+}
 
+/** Annule la réservation, puis rembourse le paiement s'il y en a un. */
+export async function cancel(reference: string, _: LookupState): Promise<LookupState> {
+  const email = await emailFor(reference);
   const result = await cancelBooking(reference, email);
   if (!result.ok) return { error: result.message };
+
+  const payment = await getPayment(reference, email);
+  if (payment.ok && payment.value.status === "PAID") {
+    const refunded = await refundPayment(reference, email);
+    if (!refunded.ok) redirect(`/reservations/${reference}?remboursement=echec`);
+  }
   redirect(`/reservations/${reference}`);
+}
+
+/** Rembourse une réservation déjà annulée, si le remboursement n'a pas pu se faire à l'annulation. */
+export async function refund(reference: string, _: LookupState): Promise<LookupState> {
+  const result = await refundPayment(reference, await emailFor(reference));
+  if (!result.ok) return { error: result.message };
+  redirect(`/reservations/${reference}`);
+}
+
+/** Ouvre une session Stripe Checkout et y envoie le navigateur : la carte se saisit chez Stripe. */
+export async function pay(reference: string, _: LookupState): Promise<LookupState> {
+  const result = await startCheckout(reference, await emailFor(reference));
+  if (!result.ok) return { error: result.message };
+  redirect(result.value.url);
 }

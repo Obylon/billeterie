@@ -30,4 +30,4 @@ try {
     Remove-Item $archive -ErrorAction SilentlyContinue
 }
 
-Write-Host "`nImages poussées : 192.168.253.11:5000/billetterie/{catalog-service,booking-service,api-gateway,web}:$Tag" -ForegroundColor Green
+Write-Host "`nImages poussées : 192.168.253.11:5000/billetterie/{catalog-service,booking-service,payment-service,notification-service,api-gateway,web}:$Tag" -ForegroundColor Green

@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { CancelButton } from "@/components/CancelButton";
 import { LookupForm } from "@/components/LookupForm";
-import { findBooking, rememberedEmail } from "@/lib/booking";
+import { PayButton, RefundButton } from "@/components/PaymentActions";
+import { findBooking, getPayment, rememberedEmail } from "@/lib/booking";
 import { formatLongDate, formatPrice, formatTime } from "@/lib/format";
 import { eventImage } from "@/lib/images";
 
@@ -10,7 +11,8 @@ export const metadata: Metadata = { title: "Ma réservation", robots: { index: f
 
 export default async function BookingPage({ params, searchParams }: PageProps<"/reservations/[reference]">) {
   const reference = (await params).reference.toUpperCase();
-  const confirmed = (await searchParams).confirmee === "1";
+  const query = await searchParams;
+  const confirmed = query.confirmee === "1";
   const email = await rememberedEmail(reference);
   const result = email ? await findBooking(reference, email) : null;
 
@@ -31,6 +33,11 @@ export default async function BookingPage({ params, searchParams }: PageProps<"/
 
   const booking = result.value;
   const { performance } = booking;
+  // Au retour de Stripe, le service de paiement vérifie la session : l'état ci-dessous est à jour.
+  const paymentResult = await getPayment(reference, email!);
+  const payment = paymentResult.ok ? paymentResult.value : null;
+  const paid = payment?.status === "PAID";
+  const refunded = payment?.status === "REFUNDED";
   const cancelled = booking.status === "CANCELLED";
   const upcoming = new Date(performance.startsAt) > new Date();
   const image = eventImage(performance.eventSlug);
@@ -39,12 +46,22 @@ export default async function BookingPage({ params, searchParams }: PageProps<"/
     <section className="book">
       {image && <div className="backdrop" style={{ backgroundImage: `url(${image})` }} aria-hidden="true" />}
       <header className="book-head">
-        <p className="eyebrow">{cancelled ? "Réservation annulée" : confirmed ? "Places réservées" : "Ma réservation"}</p>
+        <p className="eyebrow">
+          {cancelled ? "Réservation annulée" : paid ? "Réservation payée" : confirmed ? "Places réservées" : "Ma réservation"}
+        </p>
         <h1>
           {cancelled ? "Réservation annulée" : confirmed ? <>Merci, <em>{booking.customerName}</em></> : performance.eventTitle}
         </h1>
         {confirmed && !cancelled && (
-          <p className="book-where">Gardez votre référence : avec votre e-mail, elle permet de retrouver ou d'annuler la réservation.</p>
+          <p className="book-where">Gardez votre référence : avec votre e-mail, elle permet de retrouver, payer ou annuler la réservation.</p>
+        )}
+        {query.paiement === "retour" && paid && <p className="notice notice-ok">Paiement reçu, merci ! Un reçu part par e-mail.</p>}
+        {query.paiement === "retour" && payment?.status === "PENDING" && (
+          <p className="notice">Stripe confirme votre paiement… <a href={`/reservations/${reference}?paiement=retour`}>Actualiser</a></p>
+        )}
+        {query.paiement === "abandon" && !paid && <p className="notice">Paiement abandonné : rien n'a été débité, vous pouvez réessayer.</p>}
+        {query.remboursement === "echec" && (
+          <p className="notice notice-error">La réservation est annulée, mais le remboursement n'a pas abouti. Réessayez ci-dessous.</p>
         )}
       </header>
 
@@ -64,7 +81,7 @@ export default async function BookingPage({ params, searchParams }: PageProps<"/
               </div>
             ))}
             <div className="pass-total">
-              <dt>Total à régler à la salle</dt>
+              <dt>{paid ? "Total payé" : refunded ? "Total remboursé" : "Total à régler"}</dt>
               <dd>{formatPrice(booking.totalCents)}</dd>
             </div>
           </dl>
@@ -74,12 +91,22 @@ export default async function BookingPage({ params, searchParams }: PageProps<"/
           <strong>{booking.reference}</strong>
           <span>{booking.customerName}</span>
           {cancelled && <span className="pass-stamp">Annulée</span>}
+          {!cancelled && paid && <span className="pass-stamp pass-stamp-paid">Payée</span>}
         </div>
       </article>
 
+      {!cancelled && upcoming && payment?.online && (payment.status === "UNPAID" || payment.status === "PENDING") && (
+        <PayButton reference={booking.reference} amountCents={booking.totalCents} />
+      )}
+      {!cancelled && !paid && payment && !payment.online && (
+        <p className="pay-note">Paiement en ligne indisponible : le règlement se fait à la salle.</p>
+      )}
+      {cancelled && paid && <RefundButton reference={booking.reference} />}
+      {!payment && <p className="pay-note">L'état du paiement n'a pas pu être chargé.</p>}
+
       <div className="book-actions">
         <Link href="/#programme" className="back">Retour au programme</Link>
-        {!cancelled && upcoming && <CancelButton reference={booking.reference} />}
+        {!cancelled && upcoming && <CancelButton reference={booking.reference} paid={paid} />}
       </div>
     </section>
   );

@@ -1,0 +1,4 @@
+# Copier en terraform.tfvars et adapter.
+# kube_context  = "kubernetes-admin@kubernetes"
+# storage_class = "local-path"
+storage_size = "5Gi"

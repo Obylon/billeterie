@@ -1,0 +1,3 @@
+# Copier en terraform.tfvars (ignoré par git) et adapter.
+# kube_context = "kubernetes-admin@kubernetes"
+# host         = "mail.billetterie.local"

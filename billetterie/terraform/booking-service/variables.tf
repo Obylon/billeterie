@@ -50,3 +50,9 @@ variable "max_tickets" {
   type        = number
   default     = 10
 }
+
+variable "notification_url" {
+  description = "Service de notifications ; vide pour n'envoyer aucun e-mail."
+  type        = string
+  default     = "http://notification-service:8084"
+}
