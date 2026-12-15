@@ -739,6 +739,8 @@ h1 em, h2 em {
   .pass { grid-template-columns: minmax(0, 1fr); }
   .pass-media { height: 9rem; }
   .pass-stub { border-left: 0; border-top: 2px dashed color-mix(in oklab, var(--ink) 30%, transparent); }
+  /* Talon en bandeau : le tampon passe dans le coin, sans recouvrir la référence. */
+  .pass-stamp { top: 0.9rem; right: 1rem; left: auto; translate: none; font-size: 0.8125rem; }
   .booking-total { border-radius: 20px; }
 }
 
