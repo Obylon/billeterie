@@ -11,7 +11,7 @@ Vagrant.configure("2") do |config|
             node_config.vm.hostname = node[:name]
 
             node_config.vm.provider "vmware_desktop" do |v|
-                v.memory = node[:name] == "master1" ? 4096 : 2048
+                v.memory = 4096  # 2 Go par worker ne suffisent plus avec Knative
                 v.cpus = 2
             end
 
