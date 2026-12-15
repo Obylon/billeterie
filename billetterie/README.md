@@ -12,8 +12,20 @@ navigateur ──> web (Next.js, 3000) ──> api-gateway (8080) ──> catalo
 | `services/api-gateway` | Spring Cloud Gateway 2026.0 |
 | `apps/web` | Next.js 16, React Three Fiber (3D), Motion (animations) |
 | `k8s` | Manifests Kubernetes (Kustomize) |
+| `terraform` | Un projet Terraform par application (voir `terraform/README.md`) |
 
 ## Lancer en local
+
+Avec les images publiées sur GitHub (`ghcr.io/obylon/billeterie`), sans rien compiler, sur processeur Intel/AMD ou ARM (Mac Apple Silicon) :
+
+```sh
+git clone https://github.com/Obylon/billeterie && cd billeterie/billetterie
+docker compose pull && docker compose up
+```
+
+`latest` correspond à la branche `main`. Pour une autre version : `TAG=dev docker compose up` (une branche) ou `TAG=sha-0c3acb0 docker compose up` (un commit précis).
+
+Pour reconstruire les images depuis le code local :
 
 ```sh
 docker compose up --build

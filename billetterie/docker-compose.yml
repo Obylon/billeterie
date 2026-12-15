@@ -1,5 +1,8 @@
 name: billetterie
 
+# docker compose pull && docker compose up    images publiées sur GitHub (TAG=sha-xxxxxxx pour une version précise)
+# docker compose up --build                    images reconstruites depuis le code local
+
 services:
   postgres:
     image: postgres:17-alpine
@@ -15,6 +18,7 @@ services:
       retries: 10
 
   catalog-service:
+    image: ghcr.io/obylon/billeterie/catalog-service:${TAG:-latest}
     build: services/catalog-service
     environment:
       DB_URL: jdbc:postgresql://postgres:5432/catalog
@@ -28,6 +32,7 @@ services:
       retries: 10
 
   api-gateway:
+    image: ghcr.io/obylon/billeterie/api-gateway:${TAG:-latest}
     build: services/api-gateway
     environment:
       CATALOG_URL: http://catalog-service:8081
@@ -41,6 +46,7 @@ services:
       retries: 10
 
   web:
+    image: ghcr.io/obylon/billeterie/web:${TAG:-latest}
     build: apps/web
     environment:
       API_URL: http://api-gateway:8080
