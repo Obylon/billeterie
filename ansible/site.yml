@@ -15,3 +15,15 @@
   become: yes
   roles:
     - worker
+
+- name: Registre d'images et construction sur le master
+  hosts: cluster
+  become: yes
+  roles:
+    - registry
+
+- name: Installer stockage, Ingress et namespace
+  hosts: masters
+  become: yes
+  roles:
+    - addons

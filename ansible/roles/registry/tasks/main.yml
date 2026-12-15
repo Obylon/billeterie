@@ -1,0 +1,59 @@
+# Registre d'images sur le master : les images y sont construites et poussées, les nœuds les y tirent.
+
+- name: Créer le dossier de configuration du registre pour containerd
+  file:
+    path: "/etc/containerd/certs.d/{{ registry }}"
+    state: directory
+
+- name: Faire confiance au registre (HTTP) dans containerd
+  copy:
+    dest: "/etc/containerd/certs.d/{{ registry }}/hosts.toml"
+    content: |
+      server = "http://{{ registry }}"
+
+      [host."http://{{ registry }}"]
+        capabilities = ["pull", "resolve"]
+        skip_verify = true
+  notify: restart containerd
+
+- name: Lire la configuration des registres dans /etc/containerd/certs.d
+  replace:
+    path: /etc/containerd/config.toml
+    regexp: "config_path = ['\"].*['\"]"
+    replace: 'config_path = "/etc/containerd/certs.d"'
+  notify: restart containerd
+
+- name: Installer Docker sur le master, pour construire les images
+  when: inventory_hostname in groups['masters']
+  block:
+    # Docker ne touche pas à iptables ni au réseau du cluster : registre et builds passent par le réseau de l'hôte.
+    - name: Créer /etc/docker
+      file:
+        path: /etc/docker
+        state: directory
+
+    - name: Configurer Docker sans iptables ni bridge
+      copy:
+        dest: /etc/docker/daemon.json
+        content: |
+          { "iptables": false, "ip6tables": false, "bridge": "none" }
+
+    - name: Installer Docker
+      apt:
+        name: [docker.io, docker-buildx]
+        state: present
+
+    - name: Autoriser vagrant à utiliser Docker
+      user:
+        name: vagrant
+        groups: docker
+        append: yes
+
+    - name: Démarrer le registre sur le port {{ registry_port }}
+      shell: >
+        docker inspect registry >/dev/null 2>&1 ||
+        docker run -d --name registry --restart always --network host
+        -e REGISTRY_HTTP_ADDR=0.0.0.0:{{ registry_port }}
+        -v /var/lib/registry:/var/lib/registry registry:2
+      register: registry_run
+      changed_when: registry_run.stdout != ""

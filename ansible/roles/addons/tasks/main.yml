@@ -1,0 +1,38 @@
+# Ce qu'il faut au cluster pour héberger la billetterie : volumes, Ingress, namespace.
+
+- name: Installer le stockage local-path (volumes sur le disque des nœuds)
+  become_user: vagrant
+  shell: kubectl apply -f https://raw.githubusercontent.com/rancher/local-path-provisioner/{{ local_path_version }}/deploy/local-path-storage.yaml
+  register: local_path
+  changed_when: "'created' in local_path.stdout or 'configured' in local_path.stdout"
+
+- name: En faire la StorageClass par défaut
+  become_user: vagrant
+  shell: >
+    kubectl patch storageclass local-path
+    -p '{"metadata":{"annotations":{"storageclass.kubernetes.io/is-default-class":"true"}}}'
+  register: default_class
+  changed_when: "'no change' not in default_class.stdout"
+
+- name: Installer Helm
+  shell: curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-4 | bash
+  args:
+    creates: /usr/local/bin/helm
+
+- name: Installer Traefik, contrôleur Ingress par défaut, exposé sur le port {{ ingress_http_port }} de chaque nœud
+  become_user: vagrant
+  shell: >
+    helm upgrade --install traefik traefik
+    --repo https://traefik.github.io/charts --version {{ traefik_chart_version }}
+    --namespace traefik --create-namespace
+    --set service.type=NodePort
+    --set ports.web.nodePort={{ ingress_http_port }}
+    --set ports.websecure.nodePort={{ ingress_https_port }}
+    --wait
+  changed_when: true
+
+- name: Créer le namespace de la billetterie
+  become_user: vagrant
+  shell: kubectl create namespace {{ app_namespace }} --dry-run=client -o yaml | kubectl apply -f -
+  register: namespace
+  changed_when: "'created' in namespace.stdout"

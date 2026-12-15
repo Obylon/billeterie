@@ -1,3 +1,14 @@
 k8s_version: "1.37"
 master_ip: "192.168.253.11"
 pod_network_cidr: "10.244.0.0/16"
+
+# Registre d'images sur le master (rôle registry)
+registry_port: 5000
+registry: "{{ master_ip }}:{{ registry_port }}"
+
+# Modules du cluster (rôle addons)
+local_path_version: "v0.0.39"
+traefik_chart_version: "43.3.0"
+ingress_http_port: 30080
+ingress_https_port: 30443
+app_namespace: "billetterie"

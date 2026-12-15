@@ -19,7 +19,7 @@ variable "namespace" {
 variable "image" {
   description = "Image complète, registre et tag compris."
   type        = string
-  default     = "registry.example.com/billetterie/web:0.1.0"
+  default     = "192.168.253.11:5000/billetterie/web:0.1.0"
 }
 
 variable "image_pull_secret" {

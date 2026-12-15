@@ -1,5 +1,5 @@
 # Copier en terraform.tfvars et adapter.
 # kube_context      = "kubernetes-admin@kubernetes"
-image             = "registry.example.com/billetterie/catalog-service:0.1.0"
+image             = "192.168.253.11:5000/billetterie/catalog-service:0.1.0"
 # image_pull_secret = "registry"
 # demo_data         = false

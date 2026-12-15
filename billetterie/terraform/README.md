@@ -15,32 +15,40 @@ Les projets ne se lisent pas les uns les autres : ils se trouvent par les noms K
 
 ## Prérequis
 
-- Le kubeconfig du cluster sur le poste qui lance Terraform. Sur le master Vagrant, il est dans `/home/vagrant/.kube/config`.
-- Un contrôleur Ingress et une StorageClass par défaut dans le cluster. Le cluster monté par Ansible n'en a pas encore ; sinon, renseigner `ingress_class` et `storage_class`.
-- Les trois images poussées dans un registre que les nœuds peuvent lire (voir le README principal).
-- Le namespace, créé une seule fois :
+1. Le cluster préparé par le playbook Ansible, qui installe aussi ce dont les applications ont besoin :
+   StorageClass `local-path` par défaut, Traefik comme contrôleur Ingress (port 30080 des nœuds),
+   un registre d'images sur le master (`192.168.253.11:5000`) et le namespace `billetterie`.
 
-  ```sh
-  kubectl create namespace billetterie
-  ```
+   ```sh
+   cd ansible && ansible-playbook -i inventory.ini site.yml
+   ```
+
+2. Le kubeconfig du cluster dans `~/.kube/config`, avec l'adresse du master (et non `127.0.0.1`).
+
+3. Les images, construites sur le master et poussées dans son registre (Docker n'est pas nécessaire sur le poste) :
+
+   ```powershell
+   .\billetterie\scripts\construire-images.ps1
+   ```
 
 ## Déployer
 
-Dans l'ordre des dépendances, la base d'abord :
+Depuis la racine du dépôt, dans l'ordre des dépendances, la base d'abord :
 
-```sh
-for app in catalog-db catalog-service api-gateway web; do
-  terraform -chdir=$app init
-  terraform -chdir=$app apply
-done
+```powershell
+foreach ($app in "catalog-db", "catalog-service", "api-gateway", "web") {
+  terraform -chdir="billetterie/terraform/$app" init
+  terraform -chdir="billetterie/terraform/$app" apply
+}
 ```
 
 Chaque dossier a un `terraform.tfvars.example` à copier en `terraform.tfvars` pour régler l'image, le domaine, le contexte kubeconfig, etc.
 
 Pour livrer une nouvelle version d'une seule application :
 
-```sh
-terraform -chdir=web apply -var image=registry.example.com/billetterie/web:0.2.0
+```powershell
+.\billetterie\scripts\construire-images.ps1 -Tag 0.2.0
+terraform -chdir=billetterie/terraform/web apply -var image=192.168.253.11:5000/billetterie/web:0.2.0
 ```
 
 ## À savoir
@@ -48,4 +56,5 @@ terraform -chdir=web apply -var image=registry.example.com/billetterie/web:0.2.0
 - Le state est local (`terraform.tfstate` dans chaque dossier, ignoré par git). Il contient le mot de passe de la base : le garder en lieu sûr, ou passer au backend `kubernetes` commenté dans `versions.tf`.
 - PostgreSQL ne lit son mot de passe qu'à la création du volume. Détruire puis recréer `catalog-db` garde le volume, et donc l'ancien mot de passe, qui reste dans le state tant que celui-ci est conservé.
 - `terraform destroy` sur `catalog-db` laisse le PersistentVolumeClaim `data-catalog-db-0` : le supprimer à la main pour effacer les données.
+- Le site répond sur `http://billetterie.local:30080`, après avoir ajouté `192.168.253.12 billetterie.local` au fichier hosts du poste.
 - Ces projets remplacent `k8s/` (Kustomize) : ne pas déployer les deux dans le même namespace.
