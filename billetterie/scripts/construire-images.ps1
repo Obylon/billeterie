@@ -1,4 +1,4 @@
-# Construit les trois images sur master1 et les pousse dans son registre (192.168.253.11:5000) :
+﻿# Construit les trois images sur master1 et les pousse dans son registre (192.168.253.11:5000) :
 # Docker n'est pas nécessaire sous Windows. Seul le code commité est envoyé (git archive).
 #
 #   .\billetterie\scripts\construire-images.ps1               # tag 0.1.0
