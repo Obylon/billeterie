@@ -119,7 +119,7 @@ export function Ticket3D({ ticket, flex, torn = false, stub = "falls", still = f
     <group>
       <mesh position={[0.06, -0.16, -0.3]} renderOrder={-1}>
         <planeGeometry args={[TICKET_W * 1.75, TICKET_H * 1.28]} />
-        <meshBasicMaterial map={shadowTexture()} color="#2b0f33" transparent opacity={0.3} depthWrite={false} />
+        <meshBasicMaterial map={shadowTexture()} color="#05030a" transparent opacity={0.55} depthWrite={false} />
       </mesh>
       <mesh geometry={body} material={material} />
       <group ref={stubRef} position={[TICKET_W / 2, CUT_Y, 0]}>

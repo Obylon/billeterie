@@ -1,10 +1,10 @@
 export const CATEGORIES = {
-  CONCERT: { label: "Concert", plural: "Concerts", gel: "#ff8da8" },
-  THEATRE: { label: "Théâtre", plural: "Théâtre", gel: "#f5795c" },
-  FESTIVAL: { label: "Festival", plural: "Festivals", gel: "#ffc83d" },
-  HUMOUR: { label: "Humour", plural: "Humour", gel: "#97d46c" },
-  OPERA: { label: "Opéra", plural: "Opéra", gel: "#a3a9ff" },
-  DANSE: { label: "Danse", plural: "Danse", gel: "#6fd0dc" },
+  CONCERT: { label: "Concert", plural: "Concerts", gel: "#ee7a96" },
+  THEATRE: { label: "Théâtre", plural: "Théâtre", gel: "#e9785a" },
+  FESTIVAL: { label: "Festival", plural: "Festivals", gel: "#eab54e" },
+  HUMOUR: { label: "Humour", plural: "Humour", gel: "#94c57f" },
+  OPERA: { label: "Opéra", plural: "Opéra", gel: "#9b98f2" },
+  DANSE: { label: "Danse", plural: "Danse", gel: "#62bfcb" },
 } as const;
 
 export type Category = keyof typeof CATEGORIES;

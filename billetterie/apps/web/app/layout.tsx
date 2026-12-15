@@ -1,5 +1,7 @@
 import "@fontsource-variable/anybody/standard.css";
 import "@fontsource-variable/schibsted-grotesk/index.css";
+import "@fontsource-variable/fraunces/full.css";
+import "@fontsource-variable/fraunces/full-italic.css";
 import "./globals.css";
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
@@ -10,7 +12,7 @@ export const metadata: Metadata = {
   description: "Concerts, théâtre, festivals, humour, opéra et danse : trouvez un spectacle et ses prochaines dates.",
 };
 
-export const viewport: Viewport = { themeColor: "#2b0f33" };
+export const viewport: Viewport = { themeColor: "#120e1c" };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

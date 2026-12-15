@@ -50,7 +50,13 @@ export function Programme({ page, categories, cities, selected }: Props) {
 
   return (
     <section id="programme" className="programme" aria-labelledby="programme-title">
-      <h2 id="programme-title">Programme</h2>
+      <header className="programme-head">
+        <p className="eyebrow">Toute la saison</p>
+        <h2 id="programme-title">Le <em>programme</em></h2>
+        <p className="programme-lede">
+          Concerts, théâtre, danse, opéra : flânez parmi les spectacles à venir et laissez-vous tenter par une soirée.
+        </p>
+      </header>
 
       <div className="filters">
         <div className="chips" role="group" aria-label="Genre">

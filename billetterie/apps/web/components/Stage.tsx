@@ -91,6 +91,7 @@ export function Stage({ events, lit }: { events: EventSummary[]; lit: boolean })
       </div>
 
       <div className="stage-copy">
+        <p className="eyebrow">À l'affiche cette saison</p>
         <h1 className="stage-title">
           <span>Détachez </span>
           <span>votre </span>
