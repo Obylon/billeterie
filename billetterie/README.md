@@ -34,7 +34,7 @@ Pour reconstruire les images depuis le code local :
 docker compose up --build
 ```
 
-- Site : http://localhost:3000
+- Site : http://localhost:3000 (réservation depuis la fiche d'un spectacle, « Mes billets » pour retrouver ou annuler)
 - API par la gateway : http://localhost:8080/api/catalog/events
 - Documentation OpenAPI : http://localhost:8081/swagger-ui.html (catalogue), http://localhost:8082/swagger-ui.html (réservations)
 

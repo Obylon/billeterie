@@ -51,7 +51,6 @@ export default async function EventPage({ params }: PageProps<"/evenements/[slug
           <p>Ce spectacle n'a plus de date à venir.</p>
         ) : (
           <>
-            <p>La réservation en ligne n'est pas encore ouverte.</p>
             <ul className="dates">
               {event.performances.map(({ id, startsAt, venue, prices }) => {
                 const { day, month, weekday } = dateParts(startsAt);
@@ -70,6 +69,7 @@ export default async function EventPage({ params }: PageProps<"/evenements/[slug
                         <div key={name}><dt>{name}</dt><dd>{formatPrice(amountCents)}</dd></div>
                       ))}
                     </dl>
+                    <Link href={`/reserver/${id}`} className="dates-book">Réserver</Link>
                   </li>
                 );
               })}

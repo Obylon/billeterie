@@ -19,7 +19,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body>
         <header className="site-header">
           <Link href="/" className="brand">Souche</Link>
-          <nav><Link href="/#programme">Programme</Link></nav>
+          <nav>
+            <Link href="/#programme">Programme</Link>
+            <Link href="/reservations">Mes billets</Link>
+          </nav>
         </header>
         <main>{children}</main>
         <footer className="site-footer">

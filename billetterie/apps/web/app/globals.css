@@ -64,6 +64,7 @@ h1, h2, p, ul, dl, dd { margin: 0; padding: 0; }
 ul { list-style: none; }
 a { color: inherit; }
 button, input, select { font: inherit; color: inherit; }
+fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 button { cursor: pointer; }
 ::selection { background: var(--gold); color: var(--night); }
 
@@ -152,6 +153,7 @@ h1 em, h2 em {
   text-decoration: none;
   transition: color 0.2s;
 }
+.site-header nav { display: flex; gap: 1.75rem; }
 .site-header nav a:hover { color: var(--cream); }
 .site-footer {
   max-width: 84rem;
@@ -434,7 +436,8 @@ h1 em, h2 em {
 .dates { display: grid; gap: 0.6rem; }
 .dates li {
   display: grid;
-  grid-template-columns: 1fr 1.3fr auto;
+  grid-template-columns: 1fr 1.3fr auto auto;
+  align-items: start;
   gap: 1rem;
   padding: 1.1rem 1.4rem;
   border: 1px solid var(--line);
@@ -451,6 +454,174 @@ h1 em, h2 em {
 .dates dl div { display: flex; justify-content: space-between; gap: 1.25rem; }
 .dates dt { color: var(--muted); }
 .dates dd { color: var(--gold); font-weight: 600; font-variant-numeric: tabular-nums; }
+.dates-book {
+  align-self: center;
+  padding: 0.6rem 1.1rem;
+  border: 1px solid color-mix(in oklab, var(--gold) 55%, transparent);
+  border-radius: 999px;
+  color: var(--gold);
+  font-size: 0.9375rem;
+  font-weight: 650;
+  text-decoration: none;
+  transition: background 0.25s, color 0.25s;
+}
+.dates-book:hover, .dates li:hover .dates-book { background: var(--gold); color: var(--night); }
+
+/* Réservation */
+.book {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 2rem;
+  max-width: 52rem;
+  min-height: 90svh;
+  margin: 0 auto;
+  padding: 7.5rem var(--gutter) 5rem;
+}
+.book > .backdrop { inset: 0 calc(50% - 50vw) auto; }
+.book > :not(.backdrop) { position: relative; }
+.book-head { display: grid; gap: 0.9rem; }
+.book h1 { font-size: clamp(2.6rem, 6vw, 4.75rem); }
+.book-when { font: 450 1.4rem/1.3 var(--serif); }
+.book-when::first-letter { text-transform: uppercase; }
+.book-where { color: var(--muted); max-width: 36em; }
+.seats {
+  width: fit-content;
+  padding: 0.3rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.seats-low { border-color: color-mix(in oklab, var(--cyclo) 60%, transparent); color: var(--cyclo); }
+.booking { display: grid; gap: 1.75rem; }
+.booking legend {
+  margin-bottom: 0.9rem;
+  color: var(--gold);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+.tiers { display: grid; gap: 0.6rem; }
+.tier {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: color-mix(in oklab, var(--night-2) 80%, transparent);
+  backdrop-filter: blur(10px);
+}
+.tier p { display: grid; }
+.tier strong { font: 450 1.2rem/1.3 var(--serif); }
+.tier span { color: var(--gold); font-weight: 600; font-variant-numeric: tabular-nums; }
+.tiers-note { color: var(--muted); font-size: 0.875rem; }
+.stepper { display: flex; align-items: center; gap: 0.4rem; }
+.stepper button {
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: transparent;
+  font-size: 1.25rem;
+  line-height: 1;
+  transition: border-color 0.2s, background 0.2s, color 0.2s;
+}
+.stepper button:hover:not(:disabled) { border-color: var(--gold); background: var(--gold); color: var(--night); }
+.stepper button:disabled { opacity: 0.3; cursor: not-allowed; }
+.stepper output { min-width: 2ch; text-align: center; font: 450 1.35rem/1 var(--serif); font-variant-numeric: tabular-nums; }
+.contact { grid-template-columns: 1fr 1fr; }
+.contact legend { grid-column: 1 / -1; }
+.fields.contact input { width: 100%; }
+.form-error {
+  padding: 0.85rem 1.1rem;
+  border: 1px solid color-mix(in oklab, var(--cyclo) 60%, transparent);
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--cyclo) 14%, transparent);
+}
+.booking-total {
+  position: sticky;
+  bottom: 1rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.75rem 0.75rem 0.75rem 1.5rem;
+  border: 1px solid color-mix(in oklab, var(--gold) 35%, transparent);
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--night-3) 88%, transparent);
+  backdrop-filter: blur(14px);
+}
+.booking-total p { display: grid; line-height: 1.2; }
+.booking-total span { color: var(--muted); font-size: 0.875rem; }
+.booking-total strong { font: 450 1.6rem/1.1 var(--serif); font-variant-numeric: tabular-nums; }
+
+/* Billet de confirmation : le corps et son talon, séparés par une perforation. */
+.pass {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr) 12rem;
+  overflow: hidden;
+  border-radius: 20px;
+  background: var(--cream);
+  color: var(--ink);
+  box-shadow: 0 30px 80px -30px rgb(0 0 0 / 0.7);
+}
+.pass-media { background: center / cover; filter: saturate(1.05); }
+.pass-body { display: grid; align-content: start; gap: 0.3rem; padding: 1.5rem 1.75rem; }
+.pass-title { font: 450 1.75rem/1.1 var(--serif); text-decoration: none; }
+.pass-title:hover { text-decoration: underline; text-underline-offset: 0.15em; }
+.pass-when { font-weight: 600; }
+.pass-when::first-letter { text-transform: uppercase; }
+.pass-where { opacity: 0.7; }
+.pass-lines { display: grid; gap: 0.2rem; margin-top: 0.9rem; padding-top: 0.9rem; border-top: 1px solid color-mix(in oklab, var(--ink) 15%, transparent); }
+.pass-lines div { display: flex; justify-content: space-between; gap: 1rem; font-variant-numeric: tabular-nums; }
+.pass-lines dd { font-weight: 600; }
+.pass-total { margin-top: 0.3rem; font-size: 1.15rem; font-weight: 700; }
+.pass-stub {
+  position: relative;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 0.35rem;
+  padding: 1.5rem 1rem;
+  border-left: 2px dashed color-mix(in oklab, var(--ink) 30%, transparent);
+  background: var(--gold);
+  text-align: center;
+}
+.pass-stub > span:not(.pass-stamp) { font-size: 0.75rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.75; }
+.pass-stub strong { font: 500 1.6rem/1.1 var(--text); letter-spacing: 0.08em; font-variant-numeric: tabular-nums; }
+.pass-stamp {
+  position: absolute;
+  top: 1.25rem;
+  left: 50%;
+  translate: -50% 0;
+  rotate: -8deg;
+  padding: 0.2rem 0.6rem;
+  border: 3px solid #a3262a;
+  border-radius: 6px;
+  color: #a3262a;
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.pass-cancelled .pass-body, .pass-cancelled .pass-media { filter: grayscale(1); opacity: 0.6; }
+.book-actions { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.cancel { display: grid; gap: 0.75rem; justify-items: end; }
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-weight: 550;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.link-button:hover { color: var(--cyclo); }
 
 .message {
   display: grid;
@@ -480,6 +651,12 @@ h1 em, h2 em {
   .dates li { grid-template-columns: 1fr auto; }
   .dates-where { grid-column: 1; grid-row: 2; }
   .dates dl { grid-row: 1 / 3; grid-column: 2; }
+  .dates-book { grid-column: 1 / -1; justify-self: start; }
+  .contact { grid-template-columns: 1fr; }
+  .pass { grid-template-columns: minmax(0, 1fr); }
+  .pass-media { height: 9rem; }
+  .pass-stub { border-left: 0; border-top: 2px dashed color-mix(in oklab, var(--ink) 30%, transparent); }
+  .booking-total { border-radius: 20px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
