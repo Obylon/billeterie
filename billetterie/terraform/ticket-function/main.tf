@@ -23,6 +23,22 @@ resource "kubernetes_secret_v1" "ticket" {
   }
 }
 
+# Réglages non secrets. Passés par envFrom avec le Secret : une liste env de plusieurs variables
+# fait planter kubernetes_manifest sur les ressources Knative (bug du provider kubernetes 3.x).
+resource "kubernetes_config_map_v1" "ticket" {
+  metadata {
+    name      = local.name
+    namespace = var.namespace
+    labels    = local.labels
+  }
+  data = {
+    BOOKING_URL = var.booking_url
+    PAYMENT_URL = var.payment_url
+    # Le QR code mène à la page de contrôle du site.
+    SITE_URL = var.site_url
+  }
+}
+
 resource "kubernetes_manifest" "function" {
   manifest = {
     apiVersion = "serving.knative.dev/v1"
@@ -52,15 +68,9 @@ resource "kubernetes_manifest" "function" {
           containers = [{
             image = var.image
             ports = [{ containerPort = 8080 }]
-            env = [
-              { name = "BOOKING_URL", value = var.booking_url },
-              { name = "PAYMENT_URL", value = var.payment_url },
-              # Le QR code mène à la page de contrôle du site.
-              { name = "SITE_URL", value = var.site_url },
-              {
-                name      = "TICKET_SECRET"
-                valueFrom = { secretKeyRef = { name = kubernetes_secret_v1.ticket.metadata[0].name, key = "TICKET_SECRET" } }
-              },
+            envFrom = [
+              { configMapRef = { name = local.name } },
+              { secretRef = { name = local.name } },
             ]
             readinessProbe = { httpGet = { path = "/healthz" } }
             resources = {
@@ -83,6 +93,8 @@ resource "kubernetes_manifest" "function" {
 
   # Knative ajoute ses propres annotations et étiquettes.
   computed_fields = ["metadata.annotations", "metadata.labels", "spec.template.metadata.annotations"]
+
+  depends_on = [kubernetes_config_map_v1.ticket, kubernetes_secret_v1.ticket]
 
   wait {
     condition {
