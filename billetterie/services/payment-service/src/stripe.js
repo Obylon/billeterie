@@ -8,9 +8,21 @@ export function assertTestKey(key) {
   }
 }
 
+/** Traduit une erreur du SDK Stripe en message utile, et la garde dans les logs. */
 const unavailable = (error) => {
-  const detail = error?.type === "StripeInvalidRequestError" ? `Stripe : ${error.message}` : "Stripe ne répond pas";
-  return new HttpError(502, detail);
+  console.error(JSON.stringify({ level: 50, msg: "Erreur Stripe", type: error?.type, code: error?.code, message: error?.message }));
+  switch (error?.type) {
+    case "StripeAuthenticationError":
+      return new HttpError(502, "Stripe refuse la clé configurée : vérifiez STRIPE_SECRET_KEY (clé secrète de test sk_test_…)");
+    case "StripePermissionError":
+      return new HttpError(502, "La clé Stripe n'a pas les droits nécessaires (Checkout, remboursements)");
+    case "StripeConnectionError":
+      return new HttpError(502, "Stripe injoignable depuis le serveur : vérifiez l'accès Internet du cluster vers api.stripe.com");
+    case "StripeInvalidRequestError":
+      return new HttpError(502, `Stripe : ${error.message}`);
+    default:
+      return new HttpError(502, "Stripe ne répond pas");
+  }
 };
 
 /** Ce que le service attend d'un prestataire de paiement : ici Stripe Checkout, remplaçable dans les tests. */

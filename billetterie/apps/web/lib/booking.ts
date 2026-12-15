@@ -57,7 +57,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<Result<T>> {
   const problem = await response.json().catch(() => null);
   const message =
     response.status === 400 ? "Vérifiez les informations saisies."
-    : response.status === 502 ? "Stripe ne répond pas. Réessayez dans un instant."
+    : response.status === 502 ? problem?.detail ?? "Stripe ne répond pas. Réessayez dans un instant."
     : response.status >= 500 ? UNAVAILABLE
     : problem?.detail ?? "La demande n'a pas abouti.";
   return { ok: false, status: response.status, message };
