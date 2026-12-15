@@ -53,6 +53,7 @@ function addBooking(reference, overrides = {}) {
     email: EMAIL,
     status: "CONFIRMED",
     customerName: "Camille Martin",
+    customerPhone: "+33 6 12 34 56 78",
     totalCents: 7700,
     tickets: [
       { tier: "Tarif plein", quantity: 2, unitPriceCents: 2900 },
@@ -120,7 +121,7 @@ describe("paiement par Stripe Checkout", () => {
 
     const { request } = stripe.sessions.get("cs_test_1");
     assert.equal(request.reference, "ABCD2345");
-    assert.equal(request.email, EMAIL);
+    assert.deepEqual(request.customer, { name: "Camille Martin", email: EMAIL, phone: "+33 6 12 34 56 78" });
     assert.deepEqual(
       request.lines.map(({ name, quantity, unitAmountCents }) => [name, quantity, unitAmountCents]),
       [["Tout va très bien, Tarif plein", 2, 2900], ["Tout va très bien, Tarif réduit", 1, 1900]],

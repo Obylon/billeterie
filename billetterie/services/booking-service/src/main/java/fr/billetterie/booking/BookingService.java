@@ -70,6 +70,9 @@ public class BookingService {
                 performance.venue().city());
         String name = request.customer().name().strip();
         String email = request.customer().email().strip();
+        String phone = request.customer().phone() == null || request.customer().phone().isBlank()
+                ? null
+                : request.customer().phone().strip();
 
         String reference = transaction.execute(status -> {
             repository.syncCapacity(performance.id(), performance.capacity());
@@ -79,7 +82,7 @@ public class BookingService {
                         ? "Complet"
                         : "Plus assez de places : " + remaining + " restante" + (remaining > 1 ? "s" : ""));
             }
-            return insertWithUniqueReference(summary, name, email, total, tickets);
+            return insertWithUniqueReference(summary, name, email, phone, total, tickets);
         });
         BookingView booking = repository.find(reference).orElseThrow().view();
         notifications.bookingConfirmed(booking, email);
@@ -147,12 +150,12 @@ public class BookingService {
                 .toList();
     }
 
-    private String insertWithUniqueReference(PerformanceSummary performance, String name, String email, int total,
-            List<Ticket> tickets) {
+    private String insertWithUniqueReference(PerformanceSummary performance, String name, String email,
+            String phone, int total, List<Ticket> tickets) {
         for (int attempt = 0; ; attempt++) {
             String reference = newReference();
             try {
-                repository.insert(reference, performance, name, email, total, tickets);
+                repository.insert(reference, performance, name, email, phone, total, tickets);
                 return reference;
             }
             catch (DuplicateKeyException ex) {

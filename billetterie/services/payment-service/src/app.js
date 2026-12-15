@@ -145,7 +145,7 @@ export function buildApp({ pool, bookings, notifications, gateway, siteUrl, now 
     const back = `${siteUrl}/reservations/${booking.reference}`;
     const session = await stripe.createCheckout({
       reference: booking.reference,
-      email: mail,
+      customer: { name: booking.customerName, email: mail, phone: booking.customerPhone ?? null },
       lines: booking.tickets.map(({ tier, quantity, unitPriceCents }) => ({
         name: `${performance.eventTitle}, ${tier}`,
         description: `${performance.venue}, ${performance.city} (réservation ${booking.reference})`,

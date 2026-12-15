@@ -34,16 +34,34 @@ export function stripeGateway(secretKey) {
     httpClient: Stripe.createFetchHttpClient(),
   });
 
+  /**
+   * Le client Stripe de cette adresse e-mail (créé s'il n'existe pas), avec le nom et le téléphone
+   * de la réservation : ils apparaissent sur la page de paiement et dans le tableau de bord Stripe.
+   */
+  async function upsertCustomer({ name, email, phone }) {
+    const { data } = await stripe.customers.list({ email, limit: 1 });
+    if (data.length > 0) {
+      await stripe.customers.update(data[0].id, { name, ...(phone ? { phone } : {}) });
+      return data[0].id;
+    }
+    const created = await stripe.customers.create({ name, email, ...(phone ? { phone } : {}) });
+    return created.id;
+  }
+
   return {
-    async createCheckout({ reference, email, lines, successUrl, cancelUrl }) {
+    async createCheckout({ reference, customer, lines, successUrl, cancelUrl }) {
       try {
+        const customerId = await upsertCustomer(customer);
         const session = await stripe.checkout.sessions.create(
           {
             mode: "payment",
-            customer_email: email,
+            customer: customerId,
             client_reference_id: reference,
-            metadata: { reference },
-            payment_intent_data: { metadata: { reference } },
+            metadata: { reference, client: customer.name },
+            payment_intent_data: {
+              description: `Billetterie Souche, réservation ${reference}`,
+              metadata: { reference, client: customer.name },
+            },
             line_items: lines.map(({ name, description, quantity, unitAmountCents }) => ({
               quantity,
               price_data: { currency: "eur", unit_amount: unitAmountCents, product_data: { name, description } },

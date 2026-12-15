@@ -55,6 +55,10 @@ export function BookingForm({ performanceId, prices, max }: Props) {
           <span>E-mail</span>
           <input name="email" type="email" autoComplete="email" required maxLength={254} />
         </label>
+        <label>
+          <span>Téléphone</span>
+          <input name="phone" type="tel" autoComplete="tel" required maxLength={30} placeholder="06 12 34 56 78" />
+        </label>
       </fieldset>
 
       <p className="tiers-note">La réservation bloque vos places. Vous pourrez ensuite payer en ligne avec Stripe, ou à la salle.</p>

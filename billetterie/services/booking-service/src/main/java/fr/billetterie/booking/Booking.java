@@ -11,6 +11,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 /** Requêtes et réponses JSON de l'API. Les montants sont en centimes d'euro. */
@@ -35,7 +36,10 @@ public final class Booking {
 
     public record Customer(
             @NotBlank @Size(max = 100) String name,
-            @NotBlank @Email @Size(max = 254) String email) {
+            @NotBlank @Email @Size(max = 254) String email,
+            /** Facultatif ; transmis à Stripe avec le nom et l'e-mail. */
+            @Pattern(regexp = "^\\s*\\+?[0-9][0-9 .()-]{5,24}\\s*$", message = "Numéro de téléphone invalide")
+            String phone) {
     }
 
     public record BookingView(
@@ -43,6 +47,7 @@ public final class Booking {
             Status status,
             PerformanceSummary performance,
             String customerName,
+            String customerPhone,
             List<Ticket> tickets,
             int totalCents,
             OffsetDateTime createdAt,

@@ -84,7 +84,7 @@ class BookingApiTest {
                 {"performanceId": "%s",
                  "tickets": [{"tier": "Tarif plein", "quantity": 2}, {"tier": "Tarif réduit", "quantity": 1},
                              {"tier": "Tarif plein", "quantity": 1}],
-                 "customer": {"name": "Ada Martin", "email": "ada@example.org"}}
+                 "customer": {"name": "Ada Martin", "email": "ada@example.org", "phone": " +33 6 12 34 56 78 "}}
                 """.formatted(performance)))
                 .andExpect(status().isCreated())
                 .andExpect(header().exists("Location"))
@@ -98,7 +98,8 @@ class BookingApiTest {
 
         mvc.perform(get("/api/booking/bookings/{ref}", reference).param("email", "ADA@example.org"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.customerName", is("Ada Martin")));
+                .andExpect(jsonPath("$.customerName", is("Ada Martin")))
+                .andExpect(jsonPath("$.customerPhone", is("+33 6 12 34 56 78")));
         mvc.perform(get("/api/booking/bookings/{ref}", reference).param("email", "autre@example.org"))
                 .andExpect(status().isNotFound());
         // Route interne du contrôle des billets : sans e-mail.
@@ -134,7 +135,7 @@ class BookingApiTest {
     @Test
     void neverSellsMoreThanTheCapacityUnderConcurrency() throws Exception {
         BookingRequest one = new BookingRequest(performance, List.of(new TicketRequest("Tarif plein", 1)),
-                new Customer("Ada Martin", "ada@example.org"));
+                new Customer("Ada Martin", "ada@example.org", null));
         Callable<Boolean> attempt = () -> {
             try {
                 service.book(one);
@@ -161,6 +162,11 @@ class BookingApiTest {
                 .andExpect(status().isUnprocessableContent());
         mvc.perform(post("/api/booking/bookings").contentType(MediaType.APPLICATION_JSON).content("""
                 {"performanceId": "%s", "tickets": [], "customer": {"name": "Ada", "email": "pas-un-email"}}
+                """.formatted(performance)))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/booking/bookings").contentType(MediaType.APPLICATION_JSON).content("""
+                {"performanceId": "%s", "tickets": [{"tier": "Tarif plein", "quantity": 1}],
+                 "customer": {"name": "Ada", "email": "ada@example.org", "phone": "appelle-moi"}}
                 """.formatted(performance)))
                 .andExpect(status().isBadRequest());
 

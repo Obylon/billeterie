@@ -24,6 +24,7 @@ export type Booking = {
   status: "CONFIRMED" | "CANCELLED";
   performance: { id: string; eventSlug: string; eventTitle: string; startsAt: string; venue: string; city: string };
   customerName: string;
+  customerPhone: string | null;
   tickets: { tier: string; quantity: number; unitPriceCents: number }[];
   totalCents: number;
   createdAt: string;
@@ -33,7 +34,7 @@ export type Booking = {
 export type BookingRequest = {
   performanceId: string;
   tickets: { tier: string; quantity: number }[];
-  customer: { name: string; email: string };
+  customer: { name: string; email: string; phone?: string };
 };
 
 export type Result<T> = { ok: true; value: T } | { ok: false; status: number; message: string };

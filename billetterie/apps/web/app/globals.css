@@ -536,6 +536,7 @@ h1 em, h2 em {
 .stepper output { min-width: 2ch; text-align: center; font: 450 1.35rem/1 var(--serif); font-variant-numeric: tabular-nums; }
 .contact { grid-template-columns: 1fr 1fr; }
 .contact legend { grid-column: 1 / -1; }
+.contact label:first-of-type { grid-column: 1 / -1; }
 .fields.contact input { width: 100%; }
 .form-error {
   padding: 0.85rem 1.1rem;

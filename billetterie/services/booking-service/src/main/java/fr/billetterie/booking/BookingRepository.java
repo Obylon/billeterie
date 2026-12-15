@@ -22,7 +22,7 @@ class BookingRepository {
 
     private static final String SELECT_BOOKING = """
             SELECT id, reference, status, performance_id, event_slug, event_title, starts_at, venue, city,
-                   customer_name, customer_email, total_cents, created_at, cancelled_at
+                   customer_name, customer_email, customer_phone, total_cents, created_at, cancelled_at
             FROM booking
             WHERE reference = :reference
             """;
@@ -70,13 +70,13 @@ class BookingRepository {
                 .orElse(0);
     }
 
-    UUID insert(String reference, PerformanceSummary performance, String name, String email, int totalCents,
+    UUID insert(String reference, PerformanceSummary performance, String name, String email, String phone, int totalCents,
             List<Ticket> tickets) {
         UUID id = jdbc.sql("""
                 INSERT INTO booking (reference, performance_id, event_slug, event_title, starts_at, venue, city,
-                                     customer_name, customer_email, status, total_cents)
+                                     customer_name, customer_email, customer_phone, status, total_cents)
                 VALUES (:reference, :performanceId, :slug, :title, :startsAt, :venue, :city,
-                        :name, :email, 'CONFIRMED', :total)
+                        :name, :email, :phone, 'CONFIRMED', :total)
                 RETURNING id
                 """)
                 .param("reference", reference)
@@ -88,6 +88,7 @@ class BookingRepository {
                 .param("city", performance.city())
                 .param("name", name)
                 .param("email", email)
+                .param("phone", phone)
                 .param("total", totalCents)
                 .query(UUID.class)
                 .single();
@@ -137,6 +138,7 @@ class BookingRepository {
                                     rs.getString("venue"),
                                     rs.getString("city")),
                             rs.getString("customer_name"),
+                            rs.getString("customer_phone"),
                             tickets(id),
                             rs.getInt("total_cents"),
                             rs.getObject("created_at", OffsetDateTime.class),
