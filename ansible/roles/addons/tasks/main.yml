@@ -25,7 +25,7 @@
     helm upgrade --install traefik traefik
     --repo https://traefik.github.io/charts --version {{ traefik_chart_version }}
     --namespace traefik --create-namespace
-    --set service.type=NodePort
+    --set service.spec.type=NodePort
     --set ports.web.nodePort={{ ingress_http_port }}
     --set ports.websecure.nodePort={{ ingress_https_port }}
     --wait
