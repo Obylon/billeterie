@@ -51,6 +51,16 @@
   register: kourier_service
   changed_when: "'no change' not in kourier_service.stdout"
 
+# La passerelle Envoy réserve d'office plus que ne le permettent des workers de 2 Go déjà chargés
+# (pod en Pending « Insufficient memory/cpu »). Au repos, Envoy n'utilise que quelques dizaines de Mo.
+- name: Réduire les ressources réservées par la passerelle Kourier
+  become_user: vagrant
+  shell: >
+    kubectl -n kourier-system set resources deployment 3scale-kourier-gateway
+    --requests=cpu=50m,memory=64Mi --limits=cpu=500m,memory=256Mi
+  register: kourier_resources
+  changed_when: "'resource requirements updated' in kourier_resources.stdout"
+
 - name: Attendre que Knative et Kourier soient prêts
   become_user: vagrant
   shell: |
