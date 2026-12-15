@@ -51,6 +51,25 @@ Pour livrer une nouvelle version d'une seule application :
 terraform -chdir=billetterie/terraform/web apply -var image=192.168.253.11:5000/billetterie/web:0.2.0
 ```
 
+## Images publiées sur GitHub
+
+À chaque push qui touche au code des applications, le workflow `.github/workflows/images.yml` construit les trois images et les publie sur `ghcr.io/obylon/billeterie/<app>`, avec plusieurs tags :
+
+| Tag | Quand |
+| --- | --- |
+| `latest` | push sur `main` |
+| nom de la branche (`dev`, …) | push sur cette branche |
+| `sha-<commit>` | chaque push : version exacte, à préférer en production |
+| `0.2.0` | tag git `v0.2.0` |
+
+Pour déployer depuis GitHub plutôt que depuis le registre du master :
+
+```powershell
+terraform -chdir=billetterie/terraform/web apply -var image=ghcr.io/obylon/billeterie/web:sha-1234567
+```
+
+Les images restent privées après leur première publication : les passer en public (sur GitHub, Packages, l'image, Package settings, Change visibility), ou créer un Secret `docker-registry` dans le namespace et le donner à la variable `image_pull_secret`.
+
 ## À savoir
 
 - Le state est local (`terraform.tfstate` dans chaque dossier, ignoré par git). Il contient le mot de passe de la base : le garder en lieu sûr, ou passer au backend `kubernetes` commenté dans `versions.tf`.

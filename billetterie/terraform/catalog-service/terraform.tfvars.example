@@ -1,5 +1,7 @@
 # Copier en terraform.tfvars et adapter.
 # kube_context      = "kubernetes-admin@kubernetes"
 image             = "192.168.253.11:5000/billetterie/catalog-service:0.1.0"
+# Image publiée par GitHub Actions (tag : branche, sha-<commit> ou version) :
+# image           = "ghcr.io/obylon/billeterie/catalog-service:latest"
 # image_pull_secret = "registry"
 # demo_data         = false

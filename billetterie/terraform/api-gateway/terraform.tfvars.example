@@ -1,6 +1,8 @@
 # Copier en terraform.tfvars et adapter.
 # kube_context      = "kubernetes-admin@kubernetes"
 image             = "192.168.253.11:5000/billetterie/api-gateway:0.1.0"
+# Image publiée par GitHub Actions (tag : branche, sha-<commit> ou version) :
+# image           = "ghcr.io/obylon/billeterie/api-gateway:latest"
 # image_pull_secret = "registry"
 host              = "billetterie.local"
 # ingress_class     = "nginx"
