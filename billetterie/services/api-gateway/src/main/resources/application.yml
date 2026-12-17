@@ -45,6 +45,9 @@ spring:
               predicates:
                 - Path=/api/payment/**
                 - Method=GET,POST
+              # Ouvrir un paiement enchaîne plusieurs appels à Stripe : plus que les 10 s par défaut.
+              metadata:
+                response-timeout: 35000
             # Billets : fonction Knative, lecture seule. L'en-tête Host prend le nom du service Knative,
             # ce dont Kourier a besoin pour trouver la fonction.
             - id: ticket

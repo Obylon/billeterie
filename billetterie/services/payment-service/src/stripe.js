@@ -41,7 +41,10 @@ export function stripeGateway(secretKey) {
   async function upsertCustomer({ name, email, phone }) {
     const { data } = await stripe.customers.list({ email, limit: 1 });
     if (data.length > 0) {
-      await stripe.customers.update(data[0].id, { name, ...(phone ? { phone } : {}) });
+      // Un appel à Stripe en moins quand rien n'a changé : ouvrir un paiement reste rapide.
+      if (data[0].name !== name || (phone && data[0].phone !== phone)) {
+        await stripe.customers.update(data[0].id, { name, ...(phone ? { phone } : {}) });
+      }
       return data[0].id;
     }
     const created = await stripe.customers.create({ name, email, ...(phone ? { phone } : {}) });

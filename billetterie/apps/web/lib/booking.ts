@@ -47,18 +47,26 @@ export type BookingRequest = {
 export type Result<T> = { ok: true; value: T } | { ok: false; status: number; message: string };
 
 const UNAVAILABLE = "Le service de réservation ne répond pas. Réessayez dans un instant.";
+const PAYMENT_UNAVAILABLE = "Le paiement en ligne ne répond pas. Réessayez dans un instant.";
+const PAYMENT_TIMEOUT = 30_000;
 
-async function call<T>(path: string, init?: RequestInit): Promise<Result<T>> {
+/**
+ * @param timeoutMs attente maximale : plus longue pour le paiement, qui enchaîne plusieurs appels à Stripe
+ *        (client, puis session de paiement) et dépasse vite quelques secondes.
+ */
+async function call<T>(path: string, init?: RequestInit, timeoutMs = 8000): Promise<Result<T>> {
+  // Le message nomme le service qui n'a pas répondu, pour ne pas accuser la réservation d'un souci de paiement.
+  const unavailable = path.startsWith("/payment") ? PAYMENT_UNAVAILABLE : UNAVAILABLE;
   let response: Response;
   try {
     response = await fetch(`${API_URL}/api${path}`, {
       ...init,
       cache: "no-store",
       headers: init?.body ? { "Content-Type": "application/json" } : undefined,
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch {
-    return { ok: false, status: 503, message: UNAVAILABLE };
+    return { ok: false, status: 503, message: unavailable };
   }
   if (response.ok) return { ok: true, value: await response.json() };
 
@@ -66,7 +74,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<Result<T>> {
   const message =
     response.status === 400 ? "Vérifiez les informations saisies."
     : response.status === 502 ? problem?.detail ?? "Stripe ne répond pas. Réessayez dans un instant."
-    : response.status >= 500 ? UNAVAILABLE
+    : response.status >= 500 ? problem?.detail ?? unavailable
     : problem?.detail ?? "La demande n'a pas abouti.";
   return { ok: false, status: response.status, message };
 }
@@ -113,11 +121,11 @@ export type Payment = {
 const json = (body: unknown) => ({ method: "POST", body: JSON.stringify(body) });
 
 export const getPayment = (reference: string, email: string) =>
-  call<Payment>(`/payment/bookings/${ref(reference)}?email=${mail(email)}`);
+  call<Payment>(`/payment/bookings/${ref(reference)}?email=${mail(email)}`, undefined, 15_000);
 export const startCheckout = (reference: string, email: string) =>
-  call<{ url: string }>(`/payment/bookings/${ref(reference)}/checkout`, json({ email: email.trim() }));
+  call<{ url: string }>(`/payment/bookings/${ref(reference)}/checkout`, json({ email: email.trim() }), PAYMENT_TIMEOUT);
 export const refundPayment = (reference: string, email: string) =>
-  call<Payment>(`/payment/bookings/${ref(reference)}/refund`, json({ email: email.trim() }));
+  call<Payment>(`/payment/bookings/${ref(reference)}/refund`, json({ email: email.trim() }), PAYMENT_TIMEOUT);
 
 export type Ticket = {
   reference: string;
