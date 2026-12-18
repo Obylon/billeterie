@@ -133,13 +133,13 @@ Ce que montre la page, en un coup d'œil :
 
 | Partie | Ce qu'on y lit |
 | --- | --- |
-| État général | la billetterie fonctionne-t-elle ? SLI total comparé au SLA de 99,9 %, temps de panne, budget d'erreur restant |
-| Services | pour chaque service : en ligne ou en panne, SLI, SLA tenu ou non, pods prêts, redémarrages, CPU, mémoire, requêtes, erreurs, temps de réponse |
+| État général | la billetterie fonctionne-t-elle ? SLI total comparé au SLO (99,9 %) et au SLA (99,5 %), temps de panne, budget d'erreur restant |
+| Services | pour chaque service : en ligne ou en panne, SLI, SLO et SLA tenus ou non, pods prêts, boutons Couper / Démarrer / Redémarrer, redémarrages, CPU, mémoire, requêtes, erreurs, temps de réponse |
 | Graphiques | requêtes, temps de réponse, CPU et mémoire par service, pannes au fil du temps |
 | Activité | places bloquées, payées, libérées, réservations expirées, montants encaissés et remboursés, e-mails |
 | Logs | les dernières lignes, filtrables par service, niveau et texte |
 
-### SLI et SLA
+### SLI, SLO et SLA
 
 Le tableau de bord se met à jour seul toutes les 5 secondes (Prometheus lit les services toutes les 5 s) : rien à actualiser.
 
@@ -148,13 +148,20 @@ Deux indicateurs (SLI) sont mesurés pour chaque service, sur la période affich
 - **SLI disponibilité** : part du temps où le service avait au moins un pod prêt (sonde readiness OK) ;
 - **SLI requêtes** : part des réponses sans erreur serveur (5xx), pour les services qui exposent leurs requêtes (gateway, catalogue, réservation, paiement, notifications).
 
-Le **SLI retenu** est le plus bas des deux. Il est comparé au **SLA de 99,9 %** (43 min d'indisponibilité tolérées sur 30 jours), avec le budget d'erreur restant.
+Le **SLI retenu** est le plus bas des deux. Il est comparé à deux seuils :
 
-**Au total**, le SLI disponibilité est la part du temps où tout le parcours d'achat fonctionnait : site, gateway, catalogue, réservation, paiement et leurs bases (`critical_apps`). Il suffit que l'un tombe pour qu'on ne puisse plus réserver ni payer. Le SLI requêtes total est mesuré à la gateway, par laquelle passe chaque demande du site. Le SLA total est aussi de 99,9 %.
+- le **SLO**, objectif interne de **99,9 %** (43 min d'indisponibilité tolérées sur 30 jours) : le budget d'erreur se calcule sur lui ;
+- le **SLA**, engagement promis aux clients, de **99,5 %** (3 h 36 sur 30 jours), plus bas pour garder une marge.
 
-Avec une seule réplique par service, 99,9 % au total est exigeant : une mise à jour qui redémarre un pod, ou un nœud qui redémarre, consomme vite le budget. Pour le tenir, passer les services à 2 réplicas (`replicas = 2`). Les objectifs se changent dans `sla_objectives` (`terraform.tfvars`).
+« Tenus » : SLI au-dessus du SLO. « SLO manqué, SLA tenu » : l'équipe doit réagir, les clients n'ont pas encore à se plaindre. « SLA non tenu » : l'engagement client est rompu.
 
-Les règles Prometheus `billetterie:app_up`, `billetterie:application_up` et `billetterie:sla_objective` servent au calcul ; les alertes `ApplicationIndisponible` et `BilletterieIndisponible` se lisent dans Prometheus (page Alerts).
+Une fonction Knative éteinte (aucun pod) compte comme disponible : la première demande la rallume.
+
+**Au total**, le SLI disponibilité est la part du temps où tout le parcours d'achat fonctionnait : site, gateway, catalogue, réservation, paiement et leurs bases (`critical_apps`). Il suffit que l'un tombe pour qu'on ne puisse plus réserver ni payer. Le SLI requêtes total est mesuré à la gateway, par laquelle passe chaque demande du site. Les objectifs du total sont les mêmes : SLO 99,9 %, SLA 99,5 %.
+
+Avec une seule réplique par service, 99,9 % au total est exigeant : une mise à jour qui redémarre un pod, ou un nœud qui redémarre, consomme vite le budget. Pour le tenir, passer les services à 2 réplicas (`replicas = 2`). Les seuils se changent dans `slo_objectives` et `sla_commitments` (`terraform.tfvars`).
+
+Les règles Prometheus `billetterie:app_up`, `billetterie:application_up`, `billetterie:slo_objective` et `billetterie:sla_objective` servent au calcul ; les alertes `ApplicationIndisponible` et `BilletterieIndisponible` se lisent dans Prometheus (page Alerts).
 
 ## À savoir
 

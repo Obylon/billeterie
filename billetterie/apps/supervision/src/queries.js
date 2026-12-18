@@ -68,6 +68,7 @@ export function queries(ns, range) {
       p95: p95(HTTP),
       avail: availApp,
       req: reqApp,
+      slo: 'max by (app) (billetterie:slo_objective{app!="application"})',
       sla: 'max by (app) (billetterie:sla_objective{app!="application"})',
       // Pods demandés : 0 quand le service a été coupé.
       desired: `label_replace(kube_deployment_spec_replicas{namespace="${ns}"}, "app", "$1", "deployment", "(.+)") or label_replace(kube_statefulset_replicas{namespace="${ns}"}, "app", "$1", "statefulset", "(.+)")`,
@@ -76,6 +77,7 @@ export function queries(ns, range) {
     total: {
       avail: availTotal,
       req: reqTotal,
+      slo: 'max(billetterie:slo_objective{app="application"})',
       sla: 'max(billetterie:sla_objective{app="application"})',
       up: "billetterie:application_up",
       rps: `sum(rate(http_server_requests_seconds_count{${GATEWAY}}[2m])) or vector(0)`,

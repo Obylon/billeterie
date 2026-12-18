@@ -31,7 +31,7 @@ variable "dashboard_host" {
 variable "supervision_image" {
   description = "Image du tableau de bord de supervision (apps/supervision), registre et tag compris."
   type        = string
-  default     = "192.168.253.11:5000/billetterie/supervision:0.8.5"
+  default     = "192.168.253.11:5000/billetterie/supervision:0.8.6"
 }
 
 variable "image_pull_secret" {
@@ -72,10 +72,10 @@ variable "chart_versions" {
   }
 }
 
-variable "sla_objectives" {
+variable "slo_objectives" {
   description = <<-EOT
-    Objectif (SLA) de chaque service, label app des pods, et du total (« application ») : le SLI mesuré doit
-    rester au-dessus. 0.999 = 99,9 %, soit 43 min d'indisponibilité tolérées sur 30 jours.
+    Objectif interne (SLO) de chaque service, label app des pods, et du total (« application ») : la cible que le
+    SLI mesuré doit atteindre. 0.999 = 99,9 %, soit 43 min d'indisponibilité tolérées sur 30 jours.
   EOT
   type        = map(number)
   default = {
@@ -91,6 +91,28 @@ variable "sla_objectives" {
     booking-db           = 0.999
     payment-db           = 0.999
     mailpit              = 0.999
+  }
+}
+
+variable "sla_commitments" {
+  description = <<-EOT
+    Engagement client (SLA) de chaque service et du total (« application ») : le seuil promis, plus bas que le SLO
+    pour garder une marge. 0.995 = 99,5 %, soit 3 h 36 d'indisponibilité tolérées sur 30 jours.
+  EOT
+  type        = map(number)
+  default = {
+    application          = 0.995
+    web                  = 0.995
+    api-gateway          = 0.995
+    catalog-service      = 0.995
+    booking-service      = 0.995
+    payment-service      = 0.995
+    notification-service = 0.995
+    ticket               = 0.995
+    catalog-db           = 0.995
+    booking-db           = 0.995
+    payment-db           = 0.995
+    mailpit              = 0.995
   }
 }
 

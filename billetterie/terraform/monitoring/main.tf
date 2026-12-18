@@ -20,7 +20,8 @@ locals {
     ingress_class = var.ingress_class
     retention     = var.retention
     storage_size  = var.storage_size
-    sla           = var.sla_objectives
+    slo           = var.slo_objectives
+    sla           = var.sla_commitments
     critical_apps = join("|", var.critical_apps)
     critical      = length(var.critical_apps)
     scale_to_zero = var.scale_to_zero_apps
@@ -70,7 +71,7 @@ resource "helm_release" "prometheus" {
   depends_on = [helm_release.loki]
 }
 
-# Le tableau de bord maison : SLI et SLA, conteneurs, requêtes et logs, mis à jour en direct.
+# Le tableau de bord maison : SLI, SLO et SLA, conteneurs, requêtes et logs, mis à jour en direct.
 resource "random_password" "dashboard" {
   length  = 20
   special = false

@@ -23,7 +23,7 @@ defaultRules:
     kubeSchedulerRecording: false
     kubeProxy: false
 
-# Disponibilité et SLA. Une application est disponible quand au moins un de ses pods est prêt (sonde
+# Disponibilité, SLO (objectif interne) et SLA (engagement client). Une application est disponible quand au moins un de ses pods est prêt (sonde
 # readiness OK) ; la billetterie l'est quand toutes les applications du parcours d'achat le sont.
 # Une fonction Knative mise à zéro n'a pas de pod : elle compte comme disponible, la première demande la rallume.
 # Un pod qui s'arrête (Knative le garde non prêt 30 s pour finir ses requêtes) ou qui démarre depuis moins
@@ -74,9 +74,15 @@ additionalPrometheusRulesMap:
       - name: billetterie-objectifs
         interval: 5m
         rules:
-%{ for app, objective in sla ~}
-          - record: billetterie:sla_objective
+%{ for app, objective in slo ~}
+          - record: billetterie:slo_objective
             expr: vector(${objective})
+            labels:
+              app: ${app}
+%{ endfor ~}
+%{ for app, commitment in sla ~}
+          - record: billetterie:sla_objective
+            expr: vector(${commitment})
             labels:
               app: ${app}
 %{ endfor ~}

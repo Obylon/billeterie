@@ -88,6 +88,18 @@ const STATUS = {
   kept: () => badge("good", "✓", "Tenu"),
   missed: () => badge("critical", "✕", "Non tenu"),
 };
+/** SLI comparé à l'objectif interne (SLO), puis à l'engagement client (SLA). */
+function objectiveLevel(sli, slo, sla) {
+  if (sli === null || (slo === null && sla === null)) return null;
+  if (slo === null || sli >= slo) return sla === null || sli >= sla ? "kept" : "sla";
+  return sla === null || sli >= sla ? "slo" : "sla";
+}
+function objectiveBadge(level) {
+  if (level === "kept") return badge("good", "✓", "Tenus");
+  if (level === "slo") return badge("warning", "!", "SLO manqué, SLA tenu");
+  if (level === "sla") return badge("critical", "✕", "SLA non tenu");
+  return badge("none", "?", "Pas encore mesuré");
+}
 
 function budgetClass(v) {
   if (v === null || v === undefined) return "neutral";
@@ -204,11 +216,16 @@ function renderVerdict(d) {
     icon = "!";
     title = `Tout fonctionne, mais ${full.length === 1 ? "une machine manque" : "des machines manquent"} de place : ${full.join(", ")}`;
     detail = "Voir la section Machines : mémoire ou disque presque plein. Il faut libérer ou ajouter de l'espace avant que des services tombent.";
-  } else if (t.sli !== null && t.sla !== null && t.sli < t.sla) {
+  } else if (objectiveLevel(t.sli, t.slo, t.sla) === "sla") {
+    status = "critical";
+    icon = "✕";
+    title = "Tout fonctionne en ce moment, mais l'engagement client (SLA) n'est pas tenu";
+    detail = `Sur ${period}, le SLI est de ${fmt.sli(t.sli)} : sous l'engagement de ${fmt.sla(t.sla)} promis aux clients.`;
+  } else if (objectiveLevel(t.sli, t.slo, t.sla) === "slo") {
     status = "warning";
     icon = "!";
-    title = "Tout fonctionne en ce moment, mais l'engagement n'est pas tenu";
-    detail = `Sur ${period}, le SLI est de ${fmt.sli(t.sli)} pour un objectif de ${fmt.sla(t.sla)} : il y a eu des pannes ou des erreurs.`;
+    title = "Tout fonctionne, l'engagement client (SLA) est tenu, mais l'objectif interne (SLO) est manqué";
+    detail = `Sur ${period}, le SLI est de ${fmt.sli(t.sli)} : sous l'objectif de ${fmt.sla(t.slo)}, au-dessus de l'engagement de ${fmt.sla(t.sla)}.`;
   } else if (!d.services.length) {
     status = "warning";
     icon = "?";
@@ -218,7 +235,7 @@ function renderVerdict(d) {
     status = "good";
     icon = "✓";
     title = "Tout fonctionne";
-    detail = `${t.servicesUp} services disponibles sur ${t.services}${t.sli !== null ? `, engagement tenu sur ${period} (${fmt.sli(t.sli)})` : ""}.`;
+    detail = `${t.servicesUp} services disponibles sur ${t.services}${t.sli !== null ? `, objectifs tenus sur ${period} (${fmt.sli(t.sli)})` : ""}.`;
   }
   $("verdict").className = `verdict status-${status}`;
   $("verdict-icon").textContent = icon;
@@ -230,19 +247,18 @@ function renderSla(d) {
   const t = d.total;
   const hero = $("hero-sli");
   hero.replaceChildren(value(t.sli, fmt.sli, "Pas encore assez de mesures sur cette période."));
+  $("hero-slo").textContent = t.slo !== null ? fmt.sla(t.slo) : "—";
   $("hero-sla").textContent = t.sla !== null ? fmt.sla(t.sla) : "—";
-  const status = $("hero-status");
-  const kept = t.sli !== null && t.sla !== null ? t.sli >= t.sla : null;
-  status.replaceWith(Object.assign(kept === null ? badge("none", "?", "Pas encore mesuré") : kept ? STATUS.kept() : STATUS.missed(), { id: "hero-status" }));
+  $("hero-status").replaceWith(Object.assign(objectiveBadge(objectiveLevel(t.sli, t.slo, t.sla)), { id: "hero-status" }));
   $("fact-avail").replaceChildren(value(t.avail, fmt.sli));
   $("fact-req").replaceChildren(value(t.req, fmt.sli, "La gateway n'a pas encore reçu de requêtes."));
   $("fact-downtime").replaceChildren(value(t.downtime, fmt.duration));
   setBar($("fact-budget-bar"), t.budget, budgetClass(t.budget));
-  const allowed = t.sla !== null ? (1 - t.sla) * d.rangeSeconds : null;
+  const allowed = t.slo !== null ? (1 - t.slo) * d.rangeSeconds : null;
   $("fact-budget").textContent = t.budget === null
     ? "Pas encore mesurée."
     : t.budget < 0
-      ? `Dépassée : plus de panne que les ${fmt.duration(allowed)} tolérées sur la période.`
+      ? `Dépassée : plus de panne que les ${fmt.duration(allowed)} tolérées par le SLO sur la période.`
       : `Il reste ${fmt.pct1(t.budget)} de la marge : ${fmt.duration(Math.max(0, t.budget * allowed))} de panne encore tolérées sur la période (${fmt.duration(allowed)} au total).`;
 }
 
@@ -271,7 +287,7 @@ function renderNowTiles(d) {
 
 function renderServices(d) {
   const rows = [...d.services].sort((a, b) => {
-    const rank = (s) => (s.up === 0 ? 0 : s.desired === 0 ? 1 : s.sli !== null && s.sla !== null && s.sli < s.sla ? 2 : 3);
+    const rank = (s) => (s.up === 0 ? 0 : s.desired === 0 ? 1 : objectiveLevel(s.sli, s.slo, s.sla) === "sla" ? 2 : objectiveLevel(s.sli, s.slo, s.sla) === "slo" ? 3 : 4);
     return rank(a) - rank(b) || label(a.app).localeCompare(label(b.app), "fr");
   });
   const noHttp = "Pas de donnée : ce service n'expose pas ses requêtes.";
@@ -305,11 +321,14 @@ function renderServices(d) {
     if (s.req !== null) parts.push(`requêtes ${fmt.sli(s.req)}`);
     if (parts.length) sliWrap.append(el("span", "cell-sub", parts.join(" · ")));
     sli.append(sliWrap);
-    if (s.sli !== null && s.sla !== null && s.sli < s.sla) sli.classList.add("num-bad");
+    const level = objectiveLevel(s.sli, s.slo, s.sla);
+    if (level === "sla") sli.classList.add("num-bad");
+    const slo = el("td");
+    slo.append(value(s.slo, fmt.sla, "Pas d'objectif défini."));
     const sla = el("td");
-    sla.append(value(s.sla, fmt.sla, "Pas d'objectif défini."));
+    sla.append(value(s.sla, fmt.sla, "Pas d'engagement défini."));
     const kept = el("td");
-    kept.append(s.sli === null || s.sla === null ? badge("none", "?", "—") : s.sli >= s.sla ? STATUS.kept() : STATUS.missed());
+    kept.append(objectiveBadge(level));
 
     const budget = el("td");
     if (s.budget === null) budget.append(value(null, fmt.pct1, "Pas encore mesurée."));
@@ -368,7 +387,7 @@ function renderServices(d) {
       else group.append(button("restart", "Redémarrer"), button("stop", "Couper", "btn-danger"));
     }
 
-    tr.append(name, stateCell, actions, sli, sla, kept, budget, pods, restarts, cpu, memory, rps, errors, p95);
+    tr.append(name, stateCell, actions, sli, slo, sla, kept, budget, pods, restarts, cpu, memory, rps, errors, p95);
     return tr;
   }));
 }

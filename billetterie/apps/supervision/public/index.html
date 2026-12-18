@@ -39,13 +39,15 @@
       <div class="block-head">
         <h2 id="h-sla">Qualité de service de la billetterie</h2>
         <p class="help">Le <strong>SLI</strong> est ce qu'on mesure vraiment : la part du temps et des requêtes où le site a fonctionné.
-          Le <strong>SLA</strong> est l'engagement : 99,9 % = au plus 43 min de panne par mois.</p>
+          Le <strong>SLO</strong> est notre objectif interne : 99,9 % = au plus 43 min de panne par mois.
+          Le <strong>SLA</strong> est l'engagement promis aux clients, plus bas pour garder une marge : 99,5 % = au plus 3 h 36 par mois.</p>
       </div>
       <div class="sla">
         <div class="hero">
           <p class="hero-label">SLI total sur <span class="range-name">1 heure</span></p>
           <p class="hero-value" id="hero-sli">—</p>
-          <p class="hero-goal">Objectif (SLA) : <strong id="hero-sla">—</strong></p>
+          <p class="hero-goal">Objectif interne (SLO) : <strong id="hero-slo">—</strong></p>
+          <p class="hero-goal">Engagement client (SLA) : <strong id="hero-sla">—</strong></p>
           <p class="badge" id="hero-status"><span class="badge-icon" aria-hidden="true">?</span><span class="badge-text">—</span></p>
         </div>
         <div class="sla-facts">
@@ -89,9 +91,10 @@
               <th scope="col">État</th>
               <th scope="col">Action</th>
               <th scope="col" title="Le plus bas des deux SLI : disponibilité et requêtes réussies">SLI</th>
-              <th scope="col">SLA</th>
-              <th scope="col">Engagement</th>
-              <th scope="col" title="Part de la panne tolérée par le SLA pas encore consommée">Marge d'erreur</th>
+              <th scope="col" title="Objectif interne">SLO</th>
+              <th scope="col" title="Engagement promis aux clients">SLA</th>
+              <th scope="col" title="Le SLI comparé au SLO puis au SLA">Objectifs</th>
+              <th scope="col" title="Part de la panne tolérée par le SLO pas encore consommée">Marge d'erreur</th>
               <th scope="col">Pods prêts</th>
               <th scope="col" title="Redémarrages des conteneurs sur 24 heures">Redém. 24 h</th>
               <th scope="col" title="En pourcentage d'un cœur de processeur">CPU</th>

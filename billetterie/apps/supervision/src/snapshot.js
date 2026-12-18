@@ -37,13 +37,14 @@ export async function snapshot({ prom, namespace, range, rangeSeconds, now = () 
     instants(q.nodes),
   ]);
 
-  const apps = [...new Set([...Object.keys(s.up), ...Object.keys(s.pods), ...Object.keys(s.sla)])].filter(Boolean).sort();
+  const apps = [...new Set([...Object.keys(s.up), ...Object.keys(s.pods), ...Object.keys(s.slo), ...Object.keys(s.sla)])].filter(Boolean).sort();
   const num = (v) => (Number.isFinite(v) ? v : null);
   const services = apps.map((app) => {
     const avail = num(s.avail[app]);
     const req = num(s.req[app]);
     const slis = [avail, req].filter((v) => v !== null);
     const sli = slis.length ? Math.min(...slis) : null;
+    const slo = num(s.slo[app]);
     const sla = num(s.sla[app]);
     return {
       app,
@@ -61,8 +62,10 @@ export async function snapshot({ prom, namespace, range, rangeSeconds, now = () 
       avail,
       req,
       sli,
+      slo,
       sla,
-      budget: sli !== null && sla !== null && sla < 1 ? 1 - (1 - sli) / (1 - sla) : null,
+      // Budget d'erreur : la panne encore tolérée par l'objectif interne (SLO).
+      budget: sli !== null && slo !== null && slo < 1 ? 1 - (1 - sli) / (1 - slo) : null,
       downtime: avail !== null ? (1 - avail) * rangeSeconds : null,
     };
   });
@@ -104,6 +107,7 @@ export async function snapshot({ prom, namespace, range, rangeSeconds, now = () 
   const req = one(t.req);
   const slis = [avail, req].filter((v) => v !== null);
   const sli = slis.length ? Math.min(...slis) : null;
+  const slo = one(t.slo);
   const sla = one(t.sla);
   const rps = one(t.rps);
   const total = {
@@ -111,8 +115,9 @@ export async function snapshot({ prom, namespace, range, rangeSeconds, now = () 
     avail,
     req,
     sli,
+    slo,
     sla,
-    budget: sli !== null && sla !== null && sla < 1 ? 1 - (1 - sli) / (1 - sla) : null,
+    budget: sli !== null && slo !== null && slo < 1 ? 1 - (1 - sli) / (1 - slo) : null,
     downtime: avail !== null ? (1 - avail) * rangeSeconds : null,
     servicesUp: services.filter((x) => x.up === 1).length,
     services: services.filter((x) => x.up !== null).length,

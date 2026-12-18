@@ -47,10 +47,12 @@ const TABLE = {
   "services.p95": { "api-gateway": 0.2 },
   "services.avail": { web: 1, "api-gateway": 0.9995, "booking-db": 0.99, mailpit: 0.5 },
   "services.req": { "api-gateway": 0.998 },
-  "services.sla": { web: 0.999, "api-gateway": 0.999, "booking-db": 0.999, mailpit: 0.999 },
+  "services.slo": { web: 0.999, "api-gateway": 0.999, "booking-db": 0.999, mailpit: 0.999 },
+  "services.sla": { web: 0.995, "api-gateway": 0.995, "booking-db": 0.995, mailpit: 0.995 },
   "total.avail": { "": 0.99 },
   "total.req": { "": 0.998 },
-  "total.sla": { "": 0.999 },
+  "total.slo": { "": 0.999 },
+  "total.sla": { "": 0.995 },
   "total.up": { "": 1 },
   "total.rps": { "": 10 },
   "total.errors": { "": 1 },
@@ -85,6 +87,12 @@ describe("snapshot", () => {
     assert.equal(by.web.budget, 1);
     assert.equal(by.mailpit.podsReady, 0);
 
+    // SLO (objectif interne) et SLA (engagement client) ; le budget d'erreur se calcule sur le SLO.
+    assert.equal(by.web.slo, 0.999);
+    assert.equal(by.web.sla, 0.995);
+    assert.equal(snap.total.slo, 0.999);
+    assert.equal(snap.total.sla, 0.995);
+    assert.ok(Math.abs(snap.total.budget - (1 - 0.01 / 0.001)) < 1e-9);
     assert.equal(snap.total.sli, 0.99);
     assert.equal(snap.total.servicesUp, 3);
     assert.equal(snap.total.services, 4);
