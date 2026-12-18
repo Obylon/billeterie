@@ -15,6 +15,7 @@ Un projet Terraform par application, chacun avec son propre state : on peut dép
 | `mailpit` | Boîte e-mail de test (SMTP 1025, interface web 8025) | Ingress `http://mail.billetterie.local` |
 | `api-gateway` | API gateway, port 8080 | Ingress `http://<host>/api` |
 | `web` | Front Next.js, port 3000 | Ingress `http://<host>/` |
+| `monitoring` | Supervision : Prometheus, Grafana, Loki, Alloy (namespace `monitoring`) | Ingress `http://grafana.billetterie.local` |
 
 `modules/app` regroupe ce qui est commun aux applications sans état (Deployment, Service, NetworkPolicy, Ingress). Chaque projet l'appelle avec ses propres réglages.
 
@@ -101,6 +102,55 @@ stripe_publishable_key = "pk_test_..."
 Terraform range la clé secrète dans le Secret `payment-stripe` ; la clé publiable, qui n'a rien de secret, part au navigateur pour afficher le formulaire Stripe dans la page. Les clés de production (`sk_live_`, `pk_live_`) sont refusées. Sans clé, le site propose seulement de payer à la salle.
 
 Les e-mails arrivent dans Mailpit, sur `http://mail.billetterie.local:30080`, après avoir ajouté `192.168.253.12 mail.billetterie.local` au fichier hosts du poste.
+
+## Supervision : Prometheus, Grafana, Loki
+
+Le projet `monitoring` installe, avec les charts Helm officiels publiés sur ghcr.io :
+
+- **Prometheus** (kube-prometheus-stack) : métriques des conteneurs (CPU, mémoire, réseau, disque, via le kubelet), état des pods (kube-state-metrics), machines (node-exporter), et métriques des services de la billetterie ;
+- **Loki** et **Alloy** : les logs de tous les conteneurs, avec leur niveau (error, warn, info, debug) ;
+- **Grafana**, avec le tableau de bord « Billetterie — supervision des services », ouvert à la connexion.
+
+```powershell
+terraform -chdir=billetterie/terraform/monitoring init
+terraform -chdir=billetterie/terraform/monitoring apply
+terraform -chdir=billetterie/terraform/monitoring output -raw grafana_password
+```
+
+Grafana : http://grafana.billetterie.local:30080, utilisateur `admin` et le mot de passe affiché par la dernière commande. Ajouter `grafana.billetterie.local` au fichier hosts de Windows, avec la même adresse que `billetterie.local`.
+
+Les services exposent leurs métriques : `/actuator/prometheus` pour les services Spring, `/metrics` pour le paiement et les notifications. Le module `app` pose les annotations `prometheus.io/*` sur leurs pods et ouvre leur NetworkPolicy au namespace `monitoring`. Après le premier déploiement de `monitoring`, réappliquer les projets des services pour que Prometheus les trouve.
+
+Le tableau de bord, filtrable par service :
+
+| Section | Contenu |
+| --- | --- |
+| Vue d'ensemble | services joignables, pods prêts, redémarrages, requêtes/s, taux d'erreurs 5xx, latence p95, CPU et mémoire |
+| Disponibilité et SLA | disponibilité de la billetterie et de chaque application, objectif SLA, respecté ou non, budget d'erreur restant, temps d'indisponibilité, chronologie des pannes |
+| Activité de la billetterie | places bloquées, payées, libérées, réservations expirées, montants encaissés et remboursés, e-mails |
+| Requêtes HTTP | requêtes/s, erreurs, temps de réponse par service, routes les plus lentes |
+| Conteneurs | CPU, mémoire (et part de la limite), réseau, disque, freinage CPU, redémarrages, état de chaque pod |
+| Moteurs d'exécution | heap et GC de la JVM, connexions à la base, boucle d'événements Node.js, mémoire des processus |
+| Nœuds | CPU, mémoire, disque de chaque machine |
+| Logs | volume par niveau, erreurs par service, logs filtrables par service, niveau et texte |
+
+### Disponibilité et SLA
+
+Une application est **disponible** quand au moins un de ses pods est prêt (sonde readiness OK). La **billetterie** est disponible quand toutes les applications du parcours d'achat le sont : site, gateway, catalogue, réservation, paiement et leurs bases. Il suffit que l'une tombe pour qu'on ne puisse plus réserver ni payer. Le taux de requêtes réussies (sans erreur 5xx) est affiché à côté.
+
+| Application | SLA | Indisponibilité tolérée par mois (30 jours) |
+| --- | --- | --- |
+| **Billetterie (parcours complet)** | **99 %** | 7 h 12 |
+| `web`, `api-gateway`, `catalog-service`, `booking-service` | 99,9 % | 43 min |
+| `catalog-db`, `booking-db`, `payment-db` | 99,9 % | 43 min |
+| `payment-service` | 99,5 % | 3 h 36 (dépend aussi de Stripe) |
+| `notification-service` | 99 % | 7 h 12 (e-mails réessayés, envoyés en différé) |
+| `ticket` (fonction Knative) | 99 % | 7 h 12 (démarrage à froid après mise à zéro) |
+| `mailpit` | 95 % | 36 h (boîte de test) |
+
+Le SLA global est plus bas que celui de chaque application : huit applications en série, chacune à 99,9 % sauf le paiement à 99,5 %, donnent au mieux 0,999⁷ × 0,995 ≈ 98,8 % si leurs pannes ne se recouvrent pas. Avec une seule réplique par service et un seul nœud de contrôle, viser plus de 99 % ne serait pas tenable. Les objectifs se changent dans `sla_objectives` (fichier `terraform.tfvars`), la liste du parcours d'achat dans `critical_apps`.
+
+Les règles Prometheus `billetterie:app_up`, `billetterie:application_up` et `billetterie:sla_objective` calculent ces valeurs ; les alertes `ApplicationIndisponible` et `BilletterieIndisponible` se lisent dans Grafana (Alertes) et dans Prometheus.
 
 ## À savoir
 

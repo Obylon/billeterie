@@ -1,0 +1,15 @@
+# Alloy lit les logs des conteneurs par l'API Kubernetes et les envoie à Loki, avec des étiquettes
+# (namespace, service, pod, niveau) pour les filtrer dans Grafana. Une seule instance suffit ici.
+controller:
+  type: deployment
+  replicas: 1
+
+alloy:
+  resources:
+    requests: { cpu: 20m, memory: 96Mi }
+    limits: { memory: 256Mi }
+  # Configuration dans config.alloy, posée dans une ConfigMap par Terraform (main.tf).
+  configMap:
+    create: false
+    name: alloy-config
+    key: config.alloy

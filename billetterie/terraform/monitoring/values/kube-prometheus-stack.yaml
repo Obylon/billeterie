@@ -1,0 +1,186 @@
+# Prometheus, Grafana, kube-state-metrics (état des objets Kubernetes) et node-exporter (machines).
+# Les métriques des conteneurs (CPU, mémoire, réseau, disque) viennent de cAdvisor, dans le kubelet.
+# Modèle Terraform : les $${...} sont remplis par main.tf.
+
+# Pas d'alertes par e-mail ou Slack dans ce projet : l'état des alertes se lit dans Grafana.
+alertmanager:
+  enabled: false
+
+# Sur un cluster kubeadm, ces composants n'écoutent que sur 127.0.0.1 : leurs cibles seraient toujours en échec.
+kubeEtcd:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
+defaultRules:
+  rules:
+    etcd: false
+    kubeControllerManager: false
+    kubeSchedulerAlerting: false
+    kubeSchedulerRecording: false
+    kubeProxy: false
+
+# Disponibilité et SLA. Une application est disponible quand au moins un de ses pods est prêt (sonde
+# readiness OK) ; la billetterie l'est quand toutes les applications du parcours d'achat le sont.
+# Une fonction Knative mise à zéro n'a pas de pod : ce temps ne compte ni pour ni contre elle.
+additionalPrometheusRulesMap:
+  billetterie-sla:
+    groups:
+      - name: billetterie-disponibilite
+        interval: 30s
+        rules:
+          - record: billetterie:app_up
+            expr: |
+              max by (app) (
+                label_replace(
+                  kube_pod_status_ready{namespace="${app_namespace}", condition="true"}
+                    * on (namespace, pod) group_left (label_app) kube_pod_labels{namespace="${app_namespace}", label_app!=""},
+                  "app", "$1", "label_app", "(.+)"
+                )
+              )
+          - record: billetterie:application_up
+            expr: |
+              min(billetterie:app_up{app=~"${critical_apps}"})
+                * (count(billetterie:app_up{app=~"${critical_apps}"}) == bool ${critical})
+          # Part des requêtes servies sans erreur serveur (5xx), par application.
+          - record: billetterie:request_success:ratio_rate5m
+            expr: |
+              1 - (
+                sum by (app) (label_replace(rate(http_server_requests_seconds_count{namespace="${app_namespace}", outcome="SERVER_ERROR", uri!~"/actuator.*|/health.*|/metrics"}[5m]), "app", "$1", "application", "(.+)"))
+                  or sum by (app) (label_replace(rate(http_server_requests_seconds_count{namespace="${app_namespace}", uri!~"/actuator.*|/health.*|/metrics"}[5m]), "app", "$1", "application", "(.+)")) * 0
+              ) / clamp_min(sum by (app) (label_replace(rate(http_server_requests_seconds_count{namespace="${app_namespace}", uri!~"/actuator.*|/health.*|/metrics"}[5m]), "app", "$1", "application", "(.+)")), 1e-9)
+      - name: billetterie-objectifs
+        interval: 5m
+        rules:
+%{ for app, objective in sla ~}
+          - record: billetterie:sla_objective
+            expr: vector(${objective})
+            labels:
+              app: ${app}
+%{ endfor ~}
+      - name: billetterie-alertes
+        rules:
+          - alert: ApplicationIndisponible
+            expr: billetterie:app_up == 0
+            for: 2m
+            labels:
+              severity: critical
+            annotations:
+              summary: "{{ $labels.app }} n'a plus aucun pod prêt"
+          - alert: BilletterieIndisponible
+            expr: billetterie:application_up == 0
+            for: 2m
+            labels:
+              severity: critical
+            annotations:
+              summary: "Une application du parcours d'achat est indisponible : on ne peut plus réserver ou payer"
+
+prometheusOperator:
+  resources:
+    requests: { cpu: 20m, memory: 64Mi }
+    limits: { memory: 192Mi }
+
+prometheus:
+  prometheusSpec:
+    retention: ${retention}
+    retentionSize: 4GB
+    scrapeInterval: 15s
+    resources:
+      requests: { cpu: 100m, memory: 384Mi }
+      limits: { memory: 1Gi }
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          accessModes: [ReadWriteOnce]
+          resources:
+            requests:
+              storage: ${storage_size}
+    # Les services de la billetterie se déclarent avec des annotations sur leurs pods
+    # (prometheus.io/scrape, path, port), posées par le module Terraform app.
+    additionalScrapeConfigs:
+      - job_name: billetterie
+        kubernetes_sd_configs:
+          - role: pod
+            namespaces:
+              names: [${app_namespace}]
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape]
+            action: keep
+            regex: "true"
+          - source_labels: [__meta_kubernetes_pod_phase]
+            action: keep
+            regex: Running
+          - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_path]
+            target_label: __metrics_path__
+          - source_labels: [__meta_kubernetes_pod_ip, __meta_kubernetes_pod_annotation_prometheus_io_port]
+            regex: (.+);(.+)
+            replacement: $1:$2
+            target_label: __address__
+          - source_labels: [__meta_kubernetes_namespace]
+            target_label: namespace
+          - source_labels: [__meta_kubernetes_pod_name]
+            target_label: pod
+          - source_labels: [__meta_kubernetes_pod_label_app]
+            target_label: app
+          - source_labels: [__meta_kubernetes_pod_node_name]
+            target_label: node
+
+kube-state-metrics:
+  # Le label app des pods, pour suivre la disponibilité par application (les bases ont toutes un conteneur « postgres »).
+  metricLabelsAllowlist:
+    - pods=[app]
+  resources:
+    requests: { cpu: 10m, memory: 48Mi }
+    limits: { memory: 128Mi }
+
+prometheus-node-exporter:
+  resources:
+    requests: { cpu: 10m, memory: 24Mi }
+    limits: { memory: 64Mi }
+
+grafana:
+  adminUser: admin
+  admin:
+    existingSecret: grafana-admin
+    userKey: admin-user
+    passwordKey: admin-password
+  defaultDashboardsTimezone: browser
+  resources:
+    requests: { cpu: 50m, memory: 160Mi }
+    limits: { memory: 384Mi }
+  ingress:
+    enabled: true
+%{ if ingress_class != null ~}
+    ingressClassName: ${ingress_class}
+%{ endif ~}
+    hosts: [${grafana_host}]
+    path: /
+  grafana.ini:
+    server:
+      root_url: http://${grafana_host}:30080
+    users:
+      default_theme: dark
+      default_language: fr-FR
+    analytics:
+      reporting_enabled: false
+      check_for_updates: false
+    dashboards:
+      # Le tableau de bord de la billetterie s'ouvre à la connexion.
+      default_home_dashboard_path: /tmp/dashboards/billetterie-supervision.json
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      labelValue: "1"
+      searchNamespace: ALL
+  additionalDataSources:
+    - name: Loki
+      uid: loki
+      type: loki
+      access: proxy
+      url: http://loki.${namespace}.svc:3100
+      jsonData:
+        maxLines: 1000

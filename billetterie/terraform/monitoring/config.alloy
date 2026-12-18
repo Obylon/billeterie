@@ -1,0 +1,61 @@
+// Configuration d'Alloy : collecte des logs des conteneurs vers Loki.
+// Modèle Terraform : les $${...} sont remplis par main.tf.
+
+discovery.kubernetes "pods" {
+  role = "pod"
+}
+
+discovery.relabel "pods" {
+  targets = discovery.kubernetes.pods.targets
+
+  rule {
+    source_labels = ["__meta_kubernetes_namespace"]
+    target_label  = "namespace"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_name"]
+    target_label  = "pod"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_container_name"]
+    target_label  = "container"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_label_app"]
+    target_label  = "app"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_node_name"]
+    target_label  = "node"
+  }
+}
+
+loki.source.kubernetes "pods" {
+  targets    = discovery.relabel.pods.output
+  forward_to = [loki.process.level.receiver]
+}
+
+// Le niveau de chaque ligne devient une étiquette « level » : error, warn, info, debug.
+// Spring et Python l'écrivent en toutes lettres, le service de paiement (pino) en nombre.
+loki.process "level" {
+  stage.regex {
+    expression = "(?i)\\b(?P<word>error|warn|warning|info|debug)\\b"
+  }
+  stage.regex {
+    expression = "\"level\":(?P<pino>[0-9]+)"
+  }
+  stage.template {
+    source   = "level"
+    template = "{{ $p := or .pino \"\" }}{{ if or (eq $p \"60\") (eq $p \"50\") }}error{{ else if eq $p \"40\" }}warn{{ else if eq $p \"30\" }}info{{ else if or (eq $p \"20\") (eq $p \"10\") }}debug{{ else if .word }}{{ Replace (ToLower .word) \"warning\" \"warn\" -1 }}{{ else }}info{{ end }}"
+  }
+  stage.labels {
+    values = { level = "" }
+  }
+  forward_to = [loki.write.loki.receiver]
+}
+
+loki.write "loki" {
+  endpoint {
+    url = "http://loki.${namespace}.svc:3100/loki/api/v1/push"
+  }
+}
