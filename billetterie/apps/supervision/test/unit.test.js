@@ -114,9 +114,43 @@ describe("snapshot", () => {
     assert.deepEqual(snap.series.p95, {});
   });
 
+  test("machines : mémoire, disque et mémoire réservée par les pods", async () => {
+    const G = 1024 ** 3;
+    const snap = await snapshot({
+      prom: fakeProm({
+        "nodes.memTotal": { master1: 4 * G, worker1: 4 * G },
+        "nodes.memAvailable": { master1: 3 * G, worker1: 0.4 * G },
+        "nodes.cpu": { worker1: 0.35 },
+        "nodes.cores": { worker1: 2 },
+        "nodes.diskSize": { worker1: 40 * G },
+        "nodes.diskAvailable": { worker1: 10 * G },
+        "nodes.allocatable": { master1: 3.8 * G, worker1: 3.8 * G, worker2: 3.8 * G },
+        "nodes.requested": { worker1: 1.9 * G },
+        "nodes.pods": { worker1: 21 },
+        "nodes.podsMax": { worker1: 110 },
+        "nodes.control": { master1: 1 },
+      }),
+      namespace: "billetterie", range: "1h", rangeSeconds: 3600,
+    });
+    const by = Object.fromEntries(snap.nodes.map((n) => [n.name, n]));
+    assert.deepEqual(Object.keys(by), ["master1", "worker1", "worker2"]);
+    assert.equal(by.master1.control, true);
+    assert.equal(by.worker1.control, false);
+    assert.ok(Math.abs(by.worker1.memRatio - 0.9) < 1e-9);
+    assert.ok(Math.abs(by.worker1.memUsed - 3.6 * G) < 1);
+    assert.equal(by.worker1.diskRatio, 0.75);
+    assert.equal(by.worker1.requestedRatio, 0.5);
+    assert.equal(by.worker1.pods, 21);
+    // Rien de réservé sur master1 : 0, pas « inconnu ». Pas de node-exporter sur worker2 : valeurs nulles.
+    assert.equal(by.master1.requestedRatio, 0);
+    assert.equal(by.worker2.memRatio, null);
+    assert.equal(by.worker2.diskRatio, null);
+  });
+
   test("aucune donnée : pas de plantage, valeurs nulles", async () => {
     const snap = await snapshot({ prom: fakeProm({}), namespace: "billetterie", range: "7d", rangeSeconds: RANGES["7d"] });
     assert.deepEqual(snap.services, []);
+    assert.deepEqual(snap.nodes, []);
     assert.equal(snap.total.sli, null);
     assert.equal(snap.total.budget, null);
     assert.deepEqual(snap.series.totalUp, []);

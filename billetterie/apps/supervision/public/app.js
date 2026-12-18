@@ -153,6 +153,7 @@ function render() {
   renderSla(d);
   renderNowTiles(d);
   renderServices(d);
+  renderNodes(d);
   renderStrip(d);
   renderCharts(d);
   renderBusiness(d);
@@ -187,6 +188,12 @@ function renderVerdict(d) {
     detail = t.up === 0
       ? "Le parcours d'achat est interrompu : les clients ne peuvent plus réserver ou payer."
       : "Le parcours d'achat fonctionne toujours, mais ce service ne répond plus.";
+  } else if (d.nodes?.some((n) => nodeLevel(n) === "critical")) {
+    const full = d.nodes.filter((n) => nodeLevel(n) === "critical").map((n) => n.name);
+    status = "warning";
+    icon = "!";
+    title = `Tout fonctionne, mais ${full.length === 1 ? "une machine manque" : "des machines manquent"} de place : ${full.join(", ")}`;
+    detail = "Voir la section Machines : mémoire ou disque presque plein. Il faut libérer ou ajouter de l'espace avant que des services tombent.";
   } else if (t.sli !== null && t.sla !== null && t.sli < t.sla) {
     status = "warning";
     icon = "!";
@@ -321,6 +328,92 @@ function renderServices(d) {
 
     tr.append(name, stateCell, sli, sla, kept, budget, pods, restarts, cpu, memory, rps, errors, p95);
     return tr;
+  }));
+}
+
+// ---------------------------------------------------------------- machines
+const levelOf = (ratio) => (ratio === null ? "none" : ratio >= 0.9 ? "critical" : ratio >= 0.8 ? "warning" : "good");
+const RANK = { none: 0, good: 1, warning: 2, critical: 3 };
+function nodeLevel(n) {
+  return [n.memRatio, n.requestedRatio, n.diskRatio].map(levelOf).reduce((a, b) => (RANK[b] > RANK[a] ? b : a), "none");
+}
+
+/** Ce qu'il faut faire, en clair, pour la ressource la plus pleine. */
+function nodeAdvice(n) {
+  const advice = [];
+  if (levelOf(n.memRatio) !== "good" && n.memRatio !== null) {
+    advice.push("Mémoire presque pleine : augmentez v.memory de cette VM dans le Vagrantfile (puis vagrant reload), ou réduisez le nombre de replicas.");
+  }
+  if (levelOf(n.requestedRatio) !== "good" && n.requestedRatio !== null) {
+    advice.push("Les pods ont réservé presque toute la mémoire : un nouveau pod risque de rester en attente. Ajoutez de la mémoire à la VM ou baissez les « requests » des services.");
+  }
+  if (levelOf(n.diskRatio) !== "good" && n.diskRatio !== null) {
+    advice.push("Disque presque plein : supprimez les images inutilisées (sudo crictl rmi --prune sur la VM) ou agrandissez son disque.");
+  }
+  return advice;
+}
+
+function meterRow(labelText, ratio, text, why) {
+  const row = el("div", "meter");
+  row.append(el("span", "meter-label", labelText));
+  if (ratio === null) {
+    row.append(value(null, fmt.pct1, why));
+    return row;
+  }
+  const bar = el("div", "bar");
+  bar.append(el("span", "bar-fill"));
+  const level = levelOf(ratio);
+  setBar(bar, ratio, level === "good" ? "neutral" : level);
+  const pct = el("strong", level === "critical" ? "num-bad" : "", fmt.pct1(ratio));
+  const detail = el("span", "meter-detail");
+  detail.append(pct, document.createTextNode(` · ${text}`));
+  row.append(bar, detail);
+  return row;
+}
+
+function renderNodes(d) {
+  const nodes = d.nodes ?? [];
+  if (!nodes.length) {
+    $("nodes").replaceChildren(el("p", "help", "Pas encore de mesure des machines (node-exporter et kube-state-metrics)."));
+    return;
+  }
+  const noExporter = "Pas de mesure : node-exporter ne tourne pas sur cette machine.";
+  $("nodes").replaceChildren(...nodes.map((n) => {
+    const level = nodeLevel(n);
+    const card = el("article", `node node-${level}`);
+    const head = el("div", "node-head");
+    const title = el("div");
+    title.append(el("h3", "", n.name), el("span", "svc-id", n.control ? "Plan de contrôle (master)" : "Worker"));
+    head.append(
+      title,
+      level === "critical" ? badge("critical", "✕", "Presque plein")
+        : level === "warning" ? badge("warning", "!", "À surveiller")
+        : level === "good" ? badge("good", "✓", "Assez de marge")
+        : badge("none", "?", "—"),
+    );
+    card.append(
+      head,
+      meterRow("Mémoire utilisée", n.memRatio, n.memUsed !== null ? `${fmt.bytes(n.memUsed)} sur ${fmt.bytes(n.memTotal)}` : "", noExporter),
+      meterRow("Mémoire réservée par les pods", n.requestedRatio, n.allocatable !== null ? `${fmt.bytes(n.requested)} sur ${fmt.bytes(n.allocatable)}` : "", "Pas de mesure Kubernetes pour cette machine."),
+      meterRow("Disque", n.diskRatio, n.diskUsed !== null ? `${fmt.bytes(n.diskUsed)} sur ${fmt.bytes(n.diskSize)}` : "", noExporter),
+    );
+    const facts = el("p", "node-facts");
+    facts.append(
+      document.createTextNode("Processeur : "),
+      value(n.cpu, fmt.cpu, noExporter),
+      document.createTextNode(n.cores ? ` de ${fmt.int(n.cores)} cœurs` : ""),
+      document.createTextNode(" · Pods : "),
+      value(n.pods, fmt.int, "Pas de mesure Kubernetes pour cette machine."),
+      document.createTextNode(n.podsMax ? ` / ${fmt.int(n.podsMax)}` : ""),
+    );
+    card.append(facts);
+    const advice = nodeAdvice(n);
+    if (advice.length) {
+      const list = el("ul", "node-advice");
+      list.append(...advice.map((text) => el("li", "", text)));
+      card.append(list);
+    }
+    return card;
   }));
 }
 

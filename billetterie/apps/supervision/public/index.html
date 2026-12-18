@@ -101,6 +101,15 @@
       </div>
     </section>
 
+    <section class="block" aria-labelledby="h-nodes">
+      <div class="block-head">
+        <h2 id="h-nodes">Machines</h2>
+        <p class="help">Les VM du cluster. <strong>Mémoire utilisée</strong> : ce que les programmes occupent vraiment.
+          <strong>Mémoire réservée</strong> : ce que les pods ont demandé à Kubernetes ; quand elle est pleine, un nouveau pod reste en attente (Pending), même s'il reste de la mémoire libre.</p>
+      </div>
+      <div class="nodes" id="nodes"></div>
+    </section>
+
     <section class="block" aria-labelledby="h-avail">
       <div class="block-head">
         <h2 id="h-avail">Disponibilité dans le temps</h2>

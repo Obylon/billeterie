@@ -31,7 +31,29 @@ export function queries(ns, range) {
   const sum = (expr) => `sum(${expr}) or vector(0)`;
   const increase = (metric, sel) => sum(`increase(${metric}{${sel}}[${range}])`);
 
+  // Machines du cluster : node-exporter (mesures du système) rattaché au nom de la machine,
+  // kube-state-metrics (pods placés et mémoire réservée) rattaché au nœud Kubernetes du même nom.
+  const byHost = (expr) =>
+    `sum by (app) (label_replace((${expr}) * on (instance) group_left (nodename) node_uname_info, "app", "$1", "nodename", "(.+)"))`;
+  const byNode = (expr) => `sum by (app) (label_replace(${expr}, "app", "$1", "node", "(.+)"))`;
+  const ROOT = `mountpoint="/", fstype!~"tmpfs|overlay|squashfs"`;
+  const running = `on (namespace, pod) group_left () (max by (namespace, pod) (kube_pod_status_phase{phase=~"Pending|Running"}) == 1)`;
+
   return {
+    // Par machine : valeurs du moment.
+    nodes: {
+      memTotal: byHost("node_memory_MemTotal_bytes"),
+      memAvailable: byHost("node_memory_MemAvailable_bytes"),
+      cpu: byHost('1 - avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[2m]))'),
+      cores: byHost('count by (instance) (node_cpu_seconds_total{mode="idle"})'),
+      diskSize: byHost(`max by (instance) (node_filesystem_size_bytes{${ROOT}})`),
+      diskAvailable: byHost(`max by (instance) (node_filesystem_avail_bytes{${ROOT}})`),
+      allocatable: byNode('kube_node_status_allocatable{resource="memory"}'),
+      requested: byNode(`kube_pod_container_resource_requests{resource="memory"} * ${running}`),
+      pods: byNode(`kube_pod_info * ${running}`),
+      podsMax: byNode('kube_node_status_allocatable{resource="pods"}'),
+      control: byNode('max by (node) (kube_node_role{role=~"control-plane|master"})'),
+    },
     // Par application : valeurs du moment et SLI sur la période.
     services: {
       up: "billetterie:app_up",

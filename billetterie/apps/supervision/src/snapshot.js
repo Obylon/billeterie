@@ -29,7 +29,13 @@ export async function snapshot({ prom, namespace, range, rangeSeconds, now = () 
       await Promise.all(Object.entries(group).map(async ([key, query]) => [key, await safe(key, prom.range(query, start, end, step), {})])),
     );
 
-  const [s, t, b, series] = await Promise.all([instants(q.services), instants(q.total), instants(q.business), ranges(q.series)]);
+  const [s, t, b, series, n] = await Promise.all([
+    instants(q.services),
+    instants(q.total),
+    instants(q.business),
+    ranges(q.series),
+    instants(q.nodes),
+  ]);
 
   const apps = [...new Set([...Object.keys(s.up), ...Object.keys(s.pods), ...Object.keys(s.sla)])].filter(Boolean).sort();
   const num = (v) => (Number.isFinite(v) ? v : null);
@@ -59,6 +65,38 @@ export async function snapshot({ prom, namespace, range, rangeSeconds, now = () 
       downtime: avail !== null ? (1 - avail) * rangeSeconds : null,
     };
   });
+
+  const ratio = (used, size) => (used !== null && size ? used / size : null);
+  const nodes = [...new Set([...Object.keys(n.memTotal), ...Object.keys(n.allocatable)])]
+    .filter(Boolean)
+    .sort()
+    .map((name) => {
+      const memTotal = num(n.memTotal[name]);
+      const memAvailable = num(n.memAvailable[name]);
+      const memUsed = memTotal !== null && memAvailable !== null ? memTotal - memAvailable : null;
+      const diskSize = num(n.diskSize[name]);
+      const diskAvailable = num(n.diskAvailable[name]);
+      const diskUsed = diskSize !== null && diskAvailable !== null ? diskSize - diskAvailable : null;
+      const allocatable = num(n.allocatable[name]);
+      const requested = num(n.requested[name]) ?? (allocatable !== null ? 0 : null);
+      return {
+        name,
+        control: n.control[name] === 1,
+        cpu: num(n.cpu[name]),
+        cores: num(n.cores[name]),
+        memTotal,
+        memUsed,
+        memRatio: ratio(memUsed, memTotal),
+        allocatable,
+        requested,
+        requestedRatio: ratio(requested, allocatable),
+        diskSize,
+        diskUsed,
+        diskRatio: ratio(diskUsed, diskSize),
+        pods: num(n.pods[name]),
+        podsMax: num(n.podsMax[name]),
+      };
+    });
 
   const one = (values) => num(values[""]);
   const avail = one(t.avail);
@@ -94,6 +132,7 @@ export async function snapshot({ prom, namespace, range, rangeSeconds, now = () 
     step,
     total,
     services,
+    nodes,
     business,
     series: {
       rps: keep(series.rps),
