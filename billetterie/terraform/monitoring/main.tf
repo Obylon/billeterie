@@ -8,6 +8,12 @@ resource "kubernetes_namespace_v1" "monitoring" {
 }
 
 locals {
+  # Où vit chaque type de service pilotable dans l'API Kubernetes.
+  control_api = {
+    deployment  = { group = "apps", resource = "deployments" }
+    statefulset = { group = "apps", resource = "statefulsets" }
+    knative     = { group = "serving.knative.dev", resource = "services" }
+  }
   settings = {
     namespace     = var.namespace
     app_namespace = var.app_namespace
@@ -99,8 +105,8 @@ resource "kubernetes_role_v1" "supervision_control" {
   dynamic "rule" {
     for_each = { for kind in distinct(values(var.controllable_apps)) : kind => [for app, k in var.controllable_apps : app if k == kind] }
     content {
-      api_groups     = ["apps"]
-      resources      = ["${rule.key}s"]
+      api_groups     = [local.control_api[rule.key].group]
+      resources      = [local.control_api[rule.key].resource]
       resource_names = rule.value
       verbs          = ["get", "patch"]
     }

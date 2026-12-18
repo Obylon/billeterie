@@ -239,6 +239,18 @@ describe("pilotage des services", () => {
     assert.deepEqual(await c.run("web", "start"), { replicas: 1 });
   });
 
+  test("fonction Knative : redémarrer crée une révision, couper et démarrer refusés", async () => {
+    const ksvc = "/apis/serving.knative.dev/v1/namespaces/billetterie/services/ticket";
+    const kube = fakeKube({ [ksvc]: { metadata: {}, spec: { template: { metadata: {} } } } });
+    const c = controller({ api: kube.api, namespace: "billetterie", apps: parseControlApps("ticket:knative") });
+    assert.deepEqual(c.kinds, { ticket: "knative" });
+    await assert.rejects(() => c.run("ticket", "stop"), { status: 400 });
+    await assert.rejects(() => c.run("ticket", "start"), { status: 400 });
+    assert.equal(kube.calls.length, 0);
+    await c.run("ticket", "restart");
+    assert.match((await kube.api("GET", ksvc)).spec.template.metadata.annotations["kubectl.kubernetes.io/restartedAt"], /^\d{4}-/);
+  });
+
   test("rien en dehors de la liste", async () => {
     const kube = fakeKube({});
     const c = controller({ api: kube.api, namespace: "billetterie", apps: { web: "deployment" } });
@@ -257,6 +269,7 @@ describe("serveur", () => {
     server = buildServer({
       control: {
         apps: ["web"],
+        kinds: { web: "deployment" },
         async run(app, action) {
           controlCalls.push([app, action]);
           if (app !== "web") throw Object.assign(new Error("Service non pilotable"), { status: 404 });
@@ -303,7 +316,7 @@ describe("serveur", () => {
     assert.deepEqual(controlCalls, [["web", "stop"], ["mailpit", "stop"]]);
 
     const snap = await (await fetch(`${base}/api/snapshot`, { headers: auth })).json();
-    assert.deepEqual(snap.controllable, ["web"]);
+    assert.deepEqual(snap.controllable, { web: "deployment" });
   });
 
   test("/api/snapshot, période inconnue ramenée à 1h, en-têtes de sécurité", async () => {

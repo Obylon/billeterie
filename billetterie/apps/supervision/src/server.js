@@ -36,7 +36,8 @@ export function buildServer({ prom, logs, namespace, user, password, refreshMs =
     if (hit && Date.now() - hit.at < refreshMs - 500) return hit.promise;
     const promise = snapshot({ prom, namespace, range, rangeSeconds: RANGES[range] }).then((data) => ({
       ...data,
-      controllable: control?.apps ?? [],
+      // Service → type (deployment, statefulset, knative) : la page en déduit les boutons à montrer.
+      controllable: control?.kinds ?? {},
     }));
     cache.set(range, { at: Date.now(), promise });
     promise.catch(() => cache.delete(range));

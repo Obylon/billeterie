@@ -31,7 +31,7 @@ variable "dashboard_host" {
 variable "supervision_image" {
   description = "Image du tableau de bord de supervision (apps/supervision), registre et tag compris."
   type        = string
-  default     = "192.168.253.11:5000/billetterie/supervision:0.8.4"
+  default     = "192.168.253.11:5000/billetterie/supervision:0.8.5"
 }
 
 variable "image_pull_secret" {
@@ -101,7 +101,7 @@ variable "critical_apps" {
 }
 
 variable "controllable_apps" {
-  description = "Services que le tableau de bord peut couper, démarrer et redémarrer, avec leur type (deployment ou statefulset)."
+  description = "Services que le tableau de bord peut couper, démarrer et redémarrer, avec leur type (deployment, statefulset ; knative : redémarrer seulement)."
   type        = map(string)
   default = {
     "web"                  = "deployment"
@@ -114,10 +114,11 @@ variable "controllable_apps" {
     "catalog-db"           = "statefulset"
     "booking-db"           = "statefulset"
     "payment-db"           = "statefulset"
+    "ticket"               = "knative"
   }
   validation {
-    condition     = alltrue([for kind in values(var.controllable_apps) : contains(["deployment", "statefulset"], kind)])
-    error_message = "Chaque service doit être de type deployment ou statefulset."
+    condition     = alltrue([for kind in values(var.controllable_apps) : contains(["deployment", "statefulset", "knative"], kind)])
+    error_message = "Chaque service doit être de type deployment, statefulset ou knative."
   }
 }
 

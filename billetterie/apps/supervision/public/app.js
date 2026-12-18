@@ -353,7 +353,8 @@ function renderServices(d) {
     const actions = el("td");
     const group = el("div", "actions");
     actions.append(group);
-    if ((d.controllable ?? []).includes(s.app)) {
+    const kind = d.controllable?.[s.app];
+    if (kind) {
       const button = (action, text, cls = "") => {
         const b = el("button", `btn btn-small ${cls}`, text);
         b.type = "button";
@@ -362,7 +363,8 @@ function renderServices(d) {
         b.setAttribute("aria-label", `${text} : ${label(s.app)}`);
         return b;
       };
-      if (s.desired === 0) group.append(button("start", "Démarrer", "btn-main"));
+      if (kind === "knative") group.append(button("restart", "Redémarrer"));
+      else if (s.desired === 0) group.append(button("start", "Démarrer", "btn-main"));
       else group.append(button("restart", "Redémarrer"), button("stop", "Couper", "btn-danger"));
     }
 
@@ -496,7 +498,9 @@ const ACTIONS = {
   },
   restart: {
     title: (app) => `Redémarrer ${label(app)} ?`,
-    text: "Ses pods sont remplacés un par un : avec 2 pods ou plus, le service reste disponible pendant l'opération.",
+    text: (app) => state.data?.controllable?.[app] === "knative"
+      ? "Knative crée une nouvelle révision : de nouveaux pods démarrent, le trafic bascule dessus, puis les anciens s'arrêtent. Si la fonction est en veille, elle redémarre à la prochaine demande."
+      : "Ses pods sont remplacés un par un : avec 2 pods ou plus, le service reste disponible pendant l'opération.",
     ok: "Redémarrer",
     cls: "btn-main",
   },
@@ -525,7 +529,7 @@ function askAction(app, action) {
   const spec = ACTIONS[action];
   const dialog = $("confirm");
   $("confirm-title").textContent = spec.title(app);
-  $("confirm-text").textContent = spec.text;
+  $("confirm-text").textContent = typeof spec.text === "function" ? spec.text(app) : spec.text;
   const warn = $("confirm-warn");
   warn.hidden = !(action === "stop" && CRITICAL.has(app));
   warn.textContent = "Ce service fait partie du parcours d'achat : tant qu'il est coupé, les clients ne peuvent plus réserver ou payer, et la panne compte dans le SLI.";

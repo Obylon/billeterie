@@ -45,12 +45,20 @@ export function kubeApi({ host = process.env.KUBERNETES_SERVICE_HOST, port = pro
     });
 }
 
+/** Où trouver chaque type d'objet dans l'API Kubernetes. */
+const KINDS = {
+  deployment: "/apis/apps/v1/namespaces/%ns/deployments/",
+  statefulset: "/apis/apps/v1/namespaces/%ns/statefulsets/",
+  // Fonction Knative : Knative choisit lui-même son nombre de pods, on ne peut que la redémarrer.
+  knative: "/apis/serving.knative.dev/v1/namespaces/%ns/services/",
+};
+
 /** "web:deployment,catalog-db:statefulset" → { web: "deployment", "catalog-db": "statefulset" } */
 export function parseControlApps(text = "") {
   const apps = {};
   for (const item of text.split(",").map((s) => s.trim()).filter(Boolean)) {
     const [name, kind] = item.split(":");
-    if (/^[a-z0-9][a-z0-9-]{0,62}$/.test(name) && (kind === "deployment" || kind === "statefulset")) apps[name] = kind;
+    if (/^[a-z0-9][a-z0-9-]{0,62}$/.test(name) && Object.hasOwn(KINDS, kind)) apps[name] = kind;
   }
   return apps;
 }
@@ -60,7 +68,7 @@ export function parseControlApps(text = "") {
  * @param api fonction (method, path, body) → réponse JSON de Kubernetes
  */
 export function controller({ api, namespace, apps }) {
-  const path = (app) => `/apis/apps/v1/namespaces/${namespace}/${apps[app]}s/${app}`;
+  const path = (app) => KINDS[apps[app]].replace("%ns", namespace) + app;
   const actions = {
     async stop(app) {
       const current = await api("GET", path(app));
@@ -78,7 +86,8 @@ export function controller({ api, namespace, apps }) {
       return { replicas };
     },
     async restart(app) {
-      // Comme « kubectl rollout restart » : les pods sont remplacés un par un.
+      // Comme « kubectl rollout restart » : les pods sont remplacés un par un. Pour Knative, le modèle
+      // modifié crée une nouvelle révision : nouveaux pods, puis bascule du trafic.
       await api("PATCH", path(app), {
         spec: { template: { metadata: { annotations: { "kubectl.kubernetes.io/restartedAt": new Date().toISOString() } } } },
       });
@@ -87,10 +96,14 @@ export function controller({ api, namespace, apps }) {
   };
   return {
     apps: Object.keys(apps),
+    kinds: { ...apps },
     allows: (app) => Object.hasOwn(apps, app),
     async run(app, action) {
       if (!Object.hasOwn(apps, app)) throw Object.assign(new Error("Service non pilotable"), { status: 404 });
       if (!Object.hasOwn(actions, action)) throw Object.assign(new Error("Action inconnue"), { status: 400 });
+      if (apps[app] === "knative" && action !== "restart") {
+        throw Object.assign(new Error("Une fonction Knative s'éteint et se rallume toute seule : on peut seulement la redémarrer"), { status: 400 });
+      }
       return actions[action](app);
     },
   };
