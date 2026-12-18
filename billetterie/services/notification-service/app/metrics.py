@@ -16,6 +16,11 @@ REQUESTS = Histogram(
     buckets=(0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30),
 )
 EMAILS = Counter("billetterie_emails", "E-mails par modèle, envoyés ou abandonnés", ["application", "template", "outcome"])
+# Chaque compteur existe à 0 dès le démarrage : sinon Prometheus le découvre déjà à 1 et increase()
+# ne compte pas ce premier e-mail.
+for _template in ("booking-confirmed", "booking-cancelled", "payment-succeeded", "payment-refunded"):
+    for _outcome in ("sent", "failed"):
+        EMAILS.labels(APPLICATION, _template, _outcome)
 
 
 def outcome(status: int) -> str:

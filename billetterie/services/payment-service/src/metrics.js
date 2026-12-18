@@ -33,6 +33,13 @@ export function createMetrics(application) {
     registers: [registry],
   });
 
+  // Chaque compteur existe à 0 dès le démarrage : sinon Prometheus le découvre déjà à 1 et increase()
+  // ne compte pas ce premier paiement.
+  for (const event of ["opened", "paid", "duplicate_refunded", "late_refunded", "expired", "refunded"]) {
+    payments.inc({ event }, 0);
+    amount.inc({ event }, 0);
+  }
+
   return {
     registry,
     /** Une requête terminée ; uri est la route (/api/payment/bookings/:reference), jamais l'adresse réelle. */

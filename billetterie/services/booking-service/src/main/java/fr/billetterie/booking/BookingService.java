@@ -69,6 +69,12 @@ public class BookingService {
         this.hold = hold;
         this.grace = grace;
         this.metrics = metrics;
+        // Chaque compteur existe à 0 dès le démarrage : sinon Prometheus le découvre déjà à 1 (ou 2 places)
+        // et increase() ne compte pas ce premier événement.
+        for (String event : List.of("held", "confirmed", "cancelled", "expired")) {
+            metrics.counter("billetterie.bookings", "event", event);
+            metrics.counter("billetterie.seats", "event", event);
+        }
     }
 
     /**
