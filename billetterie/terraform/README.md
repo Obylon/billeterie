@@ -109,7 +109,7 @@ Le projet `monitoring` installe, avec les charts Helm officiels publiés sur ghc
 
 - **Prometheus** (kube-prometheus-stack) : métriques des conteneurs (CPU, mémoire, réseau, disque, via le kubelet), état des pods (kube-state-metrics), machines (node-exporter), et métriques des services de la billetterie ;
 - **Loki** et **Alloy** : les logs de tous les conteneurs, avec leur niveau (error, warn, info, debug) ;
-- **Grafana**, avec le tableau de bord « Billetterie — supervision des services », ouvert à la connexion.
+- **Grafana**, avec le tableau de bord « Billetterie — supervision des services », ouvert à la connexion et mis à jour en direct.
 
 ```powershell
 terraform -chdir=billetterie/terraform/monitoring init
@@ -126,7 +126,7 @@ Le tableau de bord, filtrable par service :
 | Section | Contenu |
 | --- | --- |
 | Vue d'ensemble | services joignables, pods prêts, redémarrages, requêtes/s, taux d'erreurs 5xx, latence p95, CPU et mémoire |
-| Disponibilité et SLA | disponibilité de la billetterie et de chaque application, objectif SLA, respecté ou non, budget d'erreur restant, temps d'indisponibilité, chronologie des pannes |
+| SLI et SLA | SLI total et par service (disponibilité, requêtes réussies), SLA de 99,9 %, tenu ou non, budget d'erreur restant, temps d'indisponibilité, chronologie des pannes |
 | Activité de la billetterie | places bloquées, payées, libérées, réservations expirées, montants encaissés et remboursés, e-mails |
 | Requêtes HTTP | requêtes/s, erreurs, temps de réponse par service, routes les plus lentes |
 | Conteneurs | CPU, mémoire (et part de la limite), réseau, disque, freinage CPU, redémarrages, état de chaque pod |
@@ -134,23 +134,22 @@ Le tableau de bord, filtrable par service :
 | Nœuds | CPU, mémoire, disque de chaque machine |
 | Logs | volume par niveau, erreurs par service, logs filtrables par service, niveau et texte |
 
-### Disponibilité et SLA
+### SLI et SLA
 
-Une application est **disponible** quand au moins un de ses pods est prêt (sonde readiness OK). La **billetterie** est disponible quand toutes les applications du parcours d'achat le sont : site, gateway, catalogue, réservation, paiement et leurs bases. Il suffit que l'une tombe pour qu'on ne puisse plus réserver ni payer. Le taux de requêtes réussies (sans erreur 5xx) est affiché à côté.
+Le tableau de bord se met à jour seul toutes les 5 secondes (Prometheus lit les services toutes les 5 s) : rien à actualiser.
 
-| Application | SLA | Indisponibilité tolérée par mois (30 jours) |
-| --- | --- | --- |
-| **Billetterie (parcours complet)** | **99 %** | 7 h 12 |
-| `web`, `api-gateway`, `catalog-service`, `booking-service` | 99,9 % | 43 min |
-| `catalog-db`, `booking-db`, `payment-db` | 99,9 % | 43 min |
-| `payment-service` | 99,5 % | 3 h 36 (dépend aussi de Stripe) |
-| `notification-service` | 99 % | 7 h 12 (e-mails réessayés, envoyés en différé) |
-| `ticket` (fonction Knative) | 99 % | 7 h 12 (démarrage à froid après mise à zéro) |
-| `mailpit` | 95 % | 36 h (boîte de test) |
+Deux indicateurs (SLI) sont mesurés pour chaque service, sur la période affichée :
 
-Le SLA global est plus bas que celui de chaque application : huit applications en série, chacune à 99,9 % sauf le paiement à 99,5 %, donnent au mieux 0,999⁷ × 0,995 ≈ 98,8 % si leurs pannes ne se recouvrent pas. Avec une seule réplique par service et un seul nœud de contrôle, viser plus de 99 % ne serait pas tenable. Les objectifs se changent dans `sla_objectives` (fichier `terraform.tfvars`), la liste du parcours d'achat dans `critical_apps`.
+- **SLI disponibilité** : part du temps où le service avait au moins un pod prêt (sonde readiness OK) ;
+- **SLI requêtes** : part des réponses sans erreur serveur (5xx), pour les services qui exposent leurs requêtes (gateway, catalogue, réservation, paiement, notifications).
 
-Les règles Prometheus `billetterie:app_up`, `billetterie:application_up` et `billetterie:sla_objective` calculent ces valeurs ; les alertes `ApplicationIndisponible` et `BilletterieIndisponible` se lisent dans Grafana (Alertes) et dans Prometheus.
+Le **SLI retenu** est le plus bas des deux. Il est comparé au **SLA de 99,9 %** (43 min d'indisponibilité tolérées sur 30 jours), avec le budget d'erreur restant.
+
+**Au total**, le SLI disponibilité est la part du temps où tout le parcours d'achat fonctionnait : site, gateway, catalogue, réservation, paiement et leurs bases (`critical_apps`). Il suffit que l'un tombe pour qu'on ne puisse plus réserver ni payer. Le SLI requêtes total est mesuré à la gateway, par laquelle passe chaque demande du site. Le SLA total est aussi de 99,9 %.
+
+Avec une seule réplique par service, 99,9 % au total est exigeant : une mise à jour qui redémarre un pod, ou un nœud qui redémarre, consomme vite le budget. Pour le tenir, passer les services à 2 réplicas (`replicas = 2`). Les objectifs se changent dans `sla_objectives` (`terraform.tfvars`).
+
+Les règles Prometheus `billetterie:app_up`, `billetterie:application_up` et `billetterie:sla_objective` servent au calcul ; les alertes `ApplicationIndisponible` et `BilletterieIndisponible` se lisent dans Grafana (Alertes).
 
 ## À savoir
 

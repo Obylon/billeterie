@@ -11,10 +11,19 @@
   "timezone": "browser",
   "editable": true,
   "graphTooltip": 1,
-  "refresh": "30s",
+  "refresh": "5s",
+  "liveNow": true,
+  "timepicker": {
+    "refresh_intervals": [
+      "5s",
+      "10s",
+      "30s",
+      "1m"
+    ]
+  },
   "schemaVersion": 41,
   "time": {
-    "from": "now-3h",
+    "from": "now-1h",
     "to": "now"
   },
   "links": [
@@ -648,7 +657,7 @@
     },
     {
       "type": "row",
-      "title": "Disponibilité et SLA (sur la période affichée)",
+      "title": "SLI et SLA : au total et par service (sur la période affichée)",
       "id": 10,
       "collapsed": false,
       "gridPos": {
@@ -661,13 +670,13 @@
     },
     {
       "type": "stat",
-      "title": "Disponibilité de la billetterie",
+      "title": "SLI total",
       "id": 11,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Part du temps où toutes les applications du parcours d'achat avaient au moins un pod prêt.",
+      "description": "Le plus bas des deux SLI totaux : disponibilité du parcours d'achat et requêtes réussies à la gateway.",
       "gridPos": {
         "h": 4,
         "w": 4,
@@ -680,7 +689,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "avg_over_time(billetterie:application_up[$__range])",
+          "expr": "min(label_replace(avg_over_time(billetterie:application_up[$__range]), \"sli\", \"disponibilite\", \"\", \"\") or label_replace((1 - (sum (label_replace(increase(http_server_requests_seconds_count{namespace=\"${app_namespace}\", uri!~\"/actuator.*|/health.*|/metrics\", application=\"api-gateway\", outcome=\"SERVER_ERROR\"}[$__range]), \"app\", \"$1\", \"application\", \"(.+)\")) or sum (label_replace(increase(http_server_requests_seconds_count{namespace=\"${app_namespace}\", uri!~\"/actuator.*|/health.*|/metrics\", application=\"api-gateway\"}[$__range]), \"app\", \"$1\", \"application\", \"(.+)\")) * 0) / clamp_min(sum (label_replace(increase(http_server_requests_seconds_count{namespace=\"${app_namespace}\", uri!~\"/actuator.*|/health.*|/metrics\", application=\"api-gateway\"}[$__range]), \"app\", \"$1\", \"application\", \"(.+)\")), 1e-9)), \"sli\", \"requetes\", \"\", \"\"))",
           "refId": "A",
           "legendFormat": "__auto"
         }
@@ -697,11 +706,11 @@
               },
               {
                 "color": "orange",
-                "value": 0.98
+                "value": 0.995
               },
               {
                 "color": "green",
-                "value": 0.99
+                "value": 0.999
               }
             ]
           },
@@ -728,8 +737,142 @@
     },
     {
       "type": "stat",
-      "title": "Objectif SLA de la billetterie",
+      "title": "SLI total : disponibilité",
       "id": 12,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Part du temps où toutes les applications du parcours d'achat avaient au moins un pod prêt.",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 4,
+        "y": 6
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "avg_over_time(billetterie:application_up[$__range])",
+          "refId": "A",
+          "legendFormat": "__auto"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.995
+              },
+              {
+                "color": "green",
+                "value": 0.999
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 3
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "SLI total : requêtes réussies",
+      "id": 13,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Part des requêtes reçues par la gateway (toutes les demandes du site) servies sans erreur 5xx.",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 8,
+        "y": 6
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "(1 - (sum (label_replace(increase(http_server_requests_seconds_count{namespace=\"${app_namespace}\", uri!~\"/actuator.*|/health.*|/metrics\", application=\"api-gateway\", outcome=\"SERVER_ERROR\"}[$__range]), \"app\", \"$1\", \"application\", \"(.+)\")) or sum (label_replace(increase(http_server_requests_seconds_count{namespace=\"${app_namespace}\", uri!~\"/actuator.*|/health.*|/metrics\", application=\"api-gateway\"}[$__range]), \"app\", \"$1\", \"application\", \"(.+)\")) * 0) / clamp_min(sum (label_replace(increase(http_server_requests_seconds_count{namespace=\"${app_namespace}\", uri!~\"/actuator.*|/health.*|/metrics\", application=\"api-gateway\"}[$__range]), \"app\", \"$1\", \"application\", \"(.+)\")), 1e-9))",
+          "refId": "A",
+          "legendFormat": "__auto"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.995
+              },
+              {
+                "color": "green",
+                "value": 0.999
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 3
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "SLA",
+      "id": 14,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -738,7 +881,7 @@
       "gridPos": {
         "h": 4,
         "w": 4,
-        "x": 4,
+        "x": 12,
         "y": 6
       },
       "targets": [
@@ -767,7 +910,7 @@
           "color": {
             "mode": "thresholds"
           },
-          "decimals": 2
+          "decimals": 1
         },
         "overrides": []
       },
@@ -787,8 +930,8 @@
     },
     {
       "type": "stat",
-      "title": "SLA de la billetterie",
-      "id": 13,
+      "title": "SLA total",
+      "id": 15,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -796,7 +939,7 @@
       "gridPos": {
         "h": 4,
         "w": 4,
-        "x": 8,
+        "x": 16,
         "y": 6
       },
       "targets": [
@@ -805,7 +948,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "avg_over_time(billetterie:application_up[$__range]) >= bool max(billetterie:sla_objective{app=\"application\"})",
+          "expr": "min(label_replace(avg_over_time(billetterie:application_up[$__range]), \"sli\", \"disponibilite\", \"\", \"\") or label_replace((1 - (sum (label_replace(increase(http_server_requests_seconds_count{namespace=\"${app_namespace}\", uri!~\"/actuator.*|/health.*|/metrics\", application=\"api-gateway\", outcome=\"SERVER_ERROR\"}[$__range]), \"app\", \"$1\", \"application\", \"(.+)\")) or sum (label_replace(increase(http_server_requests_seconds_count{namespace=\"${app_namespace}\", uri!~\"/actuator.*|/health.*|/metrics\", application=\"api-gateway\"}[$__range]), \"app\", \"$1\", \"application\", \"(.+)\")) * 0) / clamp_min(sum (label_replace(increase(http_server_requests_seconds_count{namespace=\"${app_namespace}\", uri!~\"/actuator.*|/health.*|/metrics\", application=\"api-gateway\"}[$__range]), \"app\", \"$1\", \"application\", \"(.+)\")), 1e-9)), \"sli\", \"requetes\", \"\", \"\")) >= bool max(billetterie:sla_objective{app=\"application\"})",
           "refId": "A",
           "legendFormat": "__auto"
         }
@@ -862,17 +1005,17 @@
     },
     {
       "type": "stat",
-      "title": "Budget d'erreur restant",
-      "id": 14,
+      "title": "Budget d'erreur total restant",
+      "id": 16,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Part de l'indisponibilité tolérée par le SLA qui n'a pas encore été consommée. Sous 0 : SLA dépassé.",
+      "description": "Part de l'erreur tolérée par le SLA pas encore consommée. Sous 0 : SLA non tenu.",
       "gridPos": {
         "h": 4,
         "w": 4,
-        "x": 12,
+        "x": 20,
         "y": 6
       },
       "targets": [
@@ -881,7 +1024,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "1 - (1 - avg_over_time(billetterie:application_up[$__range])) / (1 - max(billetterie:sla_objective{app=\"application\"}))",
+          "expr": "1 - (1 - min(label_replace(avg_over_time(billetterie:application_up[$__range]), \"sli\", \"disponibilite\", \"\", \"\") or label_replace((1 - (sum (label_replace(increase(http_server_requests_seconds_count{namespace=\"${app_namespace}\", uri!~\"/actuator.*|/health.*|/metrics\", application=\"api-gateway\", outcome=\"SERVER_ERROR\"}[$__range]), \"app\", \"$1\", \"application\", \"(.+)\")) or sum (label_replace(increase(http_server_requests_seconds_count{namespace=\"${app_namespace}\", uri!~\"/actuator.*|/health.*|/metrics\", application=\"api-gateway\"}[$__range]), \"app\", \"$1\", \"application\", \"(.+)\")) * 0) / clamp_min(sum (label_replace(increase(http_server_requests_seconds_count{namespace=\"${app_namespace}\", uri!~\"/actuator.*|/health.*|/metrics\", application=\"api-gateway\"}[$__range]), \"app\", \"$1\", \"application\", \"(.+)\")), 1e-9)), \"sli\", \"requetes\", \"\", \"\"))) / (1 - max(billetterie:sla_objective{app=\"application\"}))",
           "refId": "A",
           "legendFormat": "__auto"
         }
@@ -928,148 +1071,14 @@
       }
     },
     {
-      "type": "stat",
-      "title": "Indisponibilité cumulée",
-      "id": 15,
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "description": "",
-      "gridPos": {
-        "h": 4,
-        "w": 4,
-        "x": 16,
-        "y": 6
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "(1 - avg_over_time(billetterie:application_up[$__range])) * $__range_s",
-          "refId": "A",
-          "legendFormat": "__auto"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "orange",
-                "value": 60
-              },
-              {
-                "color": "red",
-                "value": 600
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          },
-          "decimals": 0
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "background",
-        "graphMode": "area",
-        "textMode": "value",
-        "justifyMode": "center"
-      }
-    },
-    {
-      "type": "stat",
-      "title": "Requêtes réussies (sans 5xx)",
-      "id": 16,
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "description": "",
-      "gridPos": {
-        "h": 4,
-        "w": 4,
-        "x": 20,
-        "y": 6
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "1 - (sum(increase(http_server_requests_seconds_count{namespace=\"${app_namespace}\", outcome=\"SERVER_ERROR\", uri!~\"/actuator.*|/health.*|/metrics\"}[$__range])) or vector(0)) / clamp_min(sum(increase(http_server_requests_seconds_count{namespace=\"${app_namespace}\", uri!~\"/actuator.*|/health.*|/metrics\"}[$__range])), 1e-9)",
-          "refId": "A",
-          "legendFormat": "__auto"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percentunit",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "red",
-                "value": null
-              },
-              {
-                "color": "orange",
-                "value": 0.99
-              },
-              {
-                "color": "green",
-                "value": 0.999
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          },
-          "decimals": 3
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "background",
-        "graphMode": "area",
-        "textMode": "value",
-        "justifyMode": "center"
-      }
-    },
-    {
       "type": "table",
-      "title": "Disponibilité et SLA par application",
+      "title": "SLI et SLA par service",
       "id": 17,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Disponibilité : part du temps avec au moins un pod prêt. Requêtes réussies : part des réponses sans erreur 5xx. Une fonction Knative mise à zéro n'a pas de pod : ce temps n'est pas compté.",
+      "description": "SLI disponibilité : part du temps avec au moins un pod prêt. SLI requêtes : part des réponses sans erreur 5xx (services qui exposent leurs requêtes). SLI retenu : le plus bas des deux. Une fonction Knative mise à zéro n'a pas de pod : ce temps n'est pas compté.",
       "gridPos": {
         "h": 10,
         "w": 24,
@@ -1082,7 +1091,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "avg_over_time(billetterie:app_up[$__range])",
+          "expr": "min by (app) (label_replace(avg_over_time(billetterie:app_up[$__range]), \"sli\", \"disponibilite\", \"\", \"\") or label_replace((1 - (sum by (app) (label_replace(increase(http_server_requests_seconds_count{namespace=\"${app_namespace}\", uri!~\"/actuator.*|/health.*|/metrics\", outcome=\"SERVER_ERROR\"}[$__range]), \"app\", \"$1\", \"application\", \"(.+)\")) or sum by (app) (label_replace(increase(http_server_requests_seconds_count{namespace=\"${app_namespace}\", uri!~\"/actuator.*|/health.*|/metrics\"}[$__range]), \"app\", \"$1\", \"application\", \"(.+)\")) * 0) / clamp_min(sum by (app) (label_replace(increase(http_server_requests_seconds_count{namespace=\"${app_namespace}\", uri!~\"/actuator.*|/health.*|/metrics\"}[$__range]), \"app\", \"$1\", \"application\", \"(.+)\")), 1e-9)), \"sli\", \"requetes\", \"\", \"\"))",
           "refId": "A",
           "legendFormat": "__auto",
           "instant": true,
@@ -1106,7 +1115,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "avg_over_time(billetterie:request_success:ratio_rate5m[$__range])",
+          "expr": "min by (app) (label_replace(avg_over_time(billetterie:app_up[$__range]), \"sli\", \"disponibilite\", \"\", \"\") or label_replace((1 - (sum by (app) (label_replace(increase(http_server_requests_seconds_count{namespace=\"${app_namespace}\", uri!~\"/actuator.*|/health.*|/metrics\", outcome=\"SERVER_ERROR\"}[$__range]), \"app\", \"$1\", \"application\", \"(.+)\")) or sum by (app) (label_replace(increase(http_server_requests_seconds_count{namespace=\"${app_namespace}\", uri!~\"/actuator.*|/health.*|/metrics\"}[$__range]), \"app\", \"$1\", \"application\", \"(.+)\")) * 0) / clamp_min(sum by (app) (label_replace(increase(http_server_requests_seconds_count{namespace=\"${app_namespace}\", uri!~\"/actuator.*|/health.*|/metrics\"}[$__range]), \"app\", \"$1\", \"application\", \"(.+)\")), 1e-9)), \"sli\", \"requetes\", \"\", \"\")) >= bool on (app) max by (app) (billetterie:sla_objective{app!=\"application\"})",
           "refId": "C",
           "legendFormat": "__auto",
           "instant": true,
@@ -1118,7 +1127,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "1 - (1 - avg_over_time(billetterie:app_up[$__range])) / on (app) (1 - max by (app) (billetterie:sla_objective{app!=\"application\"}))",
+          "expr": "1 - (1 - min by (app) (label_replace(avg_over_time(billetterie:app_up[$__range]), \"sli\", \"disponibilite\", \"\", \"\") or label_replace((1 - (sum by (app) (label_replace(increase(http_server_requests_seconds_count{namespace=\"${app_namespace}\", uri!~\"/actuator.*|/health.*|/metrics\", outcome=\"SERVER_ERROR\"}[$__range]), \"app\", \"$1\", \"application\", \"(.+)\")) or sum by (app) (label_replace(increase(http_server_requests_seconds_count{namespace=\"${app_namespace}\", uri!~\"/actuator.*|/health.*|/metrics\"}[$__range]), \"app\", \"$1\", \"application\", \"(.+)\")) * 0) / clamp_min(sum by (app) (label_replace(increase(http_server_requests_seconds_count{namespace=\"${app_namespace}\", uri!~\"/actuator.*|/health.*|/metrics\"}[$__range]), \"app\", \"$1\", \"application\", \"(.+)\")), 1e-9)), \"sli\", \"requetes\", \"\", \"\"))) / on (app) (1 - max by (app) (billetterie:sla_objective{app!=\"application\"}))",
           "refId": "D",
           "legendFormat": "__auto",
           "instant": true,
@@ -1130,7 +1139,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "(1 - avg_over_time(billetterie:app_up[$__range])) * $__range_s",
+          "expr": "avg_over_time(billetterie:app_up[$__range])",
           "refId": "E",
           "legendFormat": "__auto",
           "instant": true,
@@ -1142,8 +1151,20 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "avg_over_time(billetterie:app_up[$__range]) >= bool on (app) max by (app) (billetterie:sla_objective{app!=\"application\"})",
+          "expr": "(1 - (sum by (app) (label_replace(increase(http_server_requests_seconds_count{namespace=\"${app_namespace}\", uri!~\"/actuator.*|/health.*|/metrics\", outcome=\"SERVER_ERROR\"}[$__range]), \"app\", \"$1\", \"application\", \"(.+)\")) or sum by (app) (label_replace(increase(http_server_requests_seconds_count{namespace=\"${app_namespace}\", uri!~\"/actuator.*|/health.*|/metrics\"}[$__range]), \"app\", \"$1\", \"application\", \"(.+)\")) * 0) / clamp_min(sum by (app) (label_replace(increase(http_server_requests_seconds_count{namespace=\"${app_namespace}\", uri!~\"/actuator.*|/health.*|/metrics\"}[$__range]), \"app\", \"$1\", \"application\", \"(.+)\")), 1e-9))",
           "refId": "F",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "(1 - avg_over_time(billetterie:app_up[$__range])) * $__range_s",
+          "refId": "G",
           "legendFormat": "__auto",
           "instant": true,
           "range": false,
@@ -1165,19 +1186,21 @@
               "app": 0,
               "Value #A": 1,
               "Value #B": 2,
-              "Value #F": 3,
+              "Value #C": 3,
               "Value #D": 4,
               "Value #E": 5,
-              "Value #C": 6
+              "Value #F": 6,
+              "Value #G": 7
             },
             "renameByName": {
-              "app": "Application",
-              "Value #A": "Disponibilité",
-              "Value #B": "Objectif SLA",
-              "Value #F": "SLA",
+              "app": "Service",
+              "Value #A": "SLI retenu",
+              "Value #B": "SLA",
+              "Value #C": "SLA tenu",
               "Value #D": "Budget d'erreur restant",
-              "Value #E": "Indisponibilité",
-              "Value #C": "Requêtes réussies"
+              "Value #E": "SLI disponibilité",
+              "Value #F": "SLI requêtes",
+              "Value #G": "Indisponibilité"
             }
           }
         },
@@ -1186,7 +1209,7 @@
           "options": {
             "sort": [
               {
-                "field": "Disponibilité",
+                "field": "SLI retenu",
                 "desc": false
               }
             ]
@@ -1203,7 +1226,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Application"
+              "options": "Service"
             },
             "properties": [
               {
@@ -1215,7 +1238,7 @@
           {
             "matcher": {
               "id": "byRegexp",
-              "options": "Disponibilité|Objectif SLA|Requêtes réussies"
+              "options": "SLI.*"
             },
             "properties": [
               {
@@ -1225,15 +1248,7 @@
               {
                 "id": "decimals",
                 "value": 3
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Disponibilité"
-            },
-            "properties": [
+              },
               {
                 "id": "custom.cellOptions",
                 "value": {
@@ -1251,7 +1266,7 @@
                     },
                     {
                       "color": "orange",
-                      "value": 0.99
+                      "value": 0.995
                     },
                     {
                       "color": "green",
@@ -1259,6 +1274,22 @@
                     }
                   ]
                 }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "SLA"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
               }
             ]
           },
@@ -1332,7 +1363,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "SLA"
+              "options": "SLA tenu"
             },
             "properties": [
               {
@@ -1369,7 +1400,7 @@
     },
     {
       "type": "state-timeline",
-      "title": "Pannes par application",
+      "title": "Pannes par service",
       "id": 18,
       "datasource": {
         "type": "prometheus",
@@ -1398,7 +1429,7 @@
           },
           "expr": "billetterie:application_up",
           "refId": "B",
-          "legendFormat": "billetterie (parcours d'achat)"
+          "legendFormat": "total (parcours d'achat)"
         }
       ],
       "fieldConfig": {
@@ -1448,7 +1479,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Disponibilité glissante sur 1 h",
+      "title": "SLI glissant sur 1 h",
       "id": 19,
       "datasource": {
         "type": "prometheus",
@@ -1478,7 +1509,16 @@
           },
           "expr": "avg_over_time(billetterie:application_up[1h])",
           "refId": "B",
-          "legendFormat": "billetterie"
+          "legendFormat": "total"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(billetterie:sla_objective{app=\"application\"})",
+          "refId": "C",
+          "legendFormat": "SLA"
         }
       ],
       "fieldConfig": {
@@ -1505,7 +1545,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "billetterie"
+              "options": "total"
             },
             "properties": [
               {
@@ -1517,6 +1557,31 @@
                 "value": {
                   "mode": "fixed",
                   "fixedColor": "white"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "SLA"
+            },
+            "properties": [
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    10
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
                 }
               }
             ]

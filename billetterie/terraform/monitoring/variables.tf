@@ -62,23 +62,23 @@ variable "chart_versions" {
 
 variable "sla_objectives" {
   description = <<-EOT
-    Objectifs de disponibilité (SLA) par application, label app des pods ; « application » vaut pour la
-    billetterie entière, disponible quand toutes les applications du parcours d'achat le sont (critical_apps). Tolérances calculées sur 30 jours.
+    Objectif (SLA) de chaque service, label app des pods, et du total (« application ») : le SLI mesuré doit
+    rester au-dessus. 0.999 = 99,9 %, soit 43 min d'indisponibilité tolérées sur 30 jours.
   EOT
   type        = map(number)
   default = {
-    application          = 0.99  # parcours complet : 7 h 12 d'indisponibilité tolérées par mois
-    web                  = 0.999 # 43 min par mois
+    application          = 0.999
+    web                  = 0.999
     api-gateway          = 0.999
     catalog-service      = 0.999
     booking-service      = 0.999
-    payment-service      = 0.995 # dépend aussi de Stripe : 3 h 36 par mois
-    notification-service = 0.99  # e-mails différés et renvoyés : 7 h 12 par mois
-    ticket               = 0.99  # fonction Knative, démarrage à froid après mise à zéro
+    payment-service      = 0.999
+    notification-service = 0.999
+    ticket               = 0.999
     catalog-db           = 0.999
     booking-db           = 0.999
     payment-db           = 0.999
-    mailpit              = 0.95 # boîte de test
+    mailpit              = 0.999
   }
 }
 

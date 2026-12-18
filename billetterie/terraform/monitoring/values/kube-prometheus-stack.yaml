@@ -30,7 +30,7 @@ additionalPrometheusRulesMap:
   billetterie-sla:
     groups:
       - name: billetterie-disponibilite
-        interval: 30s
+        interval: 10s
         rules:
           - record: billetterie:app_up
             expr: |
@@ -102,6 +102,8 @@ prometheus:
     # (prometheus.io/scrape, path, port), posées par le module Terraform app.
     additionalScrapeConfigs:
       - job_name: billetterie
+        # Lu toutes les 5 s : le tableau de bord se met à jour en direct.
+        scrape_interval: 5s
         kubernetes_sd_configs:
           - role: pod
             namespaces:
@@ -168,6 +170,8 @@ grafana:
       reporting_enabled: false
       check_for_updates: false
     dashboards:
+      # Rafraîchissement automatique toutes les 5 s, sans bouton à cliquer.
+      min_refresh_interval: 5s
       # Le tableau de bord de la billetterie s'ouvre à la connexion.
       default_home_dashboard_path: /tmp/dashboards/billetterie-supervision.json
   sidecar:

@@ -4,4 +4,4 @@
 # retention    = "7d"
 # storage_size = "5Gi"
 # Objectifs de disponibilité (SLA) : la liste complète et les valeurs par défaut sont dans variables.tf.
-# sla_objectives = { application = 0.99, web = 0.999, "api-gateway" = 0.999, "payment-service" = 0.995 }
+# sla_objectives = { application = 0.999, web = 0.999, "api-gateway" = 0.999, "payment-service" = 0.999 }
