@@ -160,6 +160,15 @@ describe("paiement par Stripe Checkout", () => {
     assert.equal(paid.status, "PAID");
     assert.equal(paid.amountCents, 7700);
     assert.equal((await state("ABCD2345")).json().status, "PAID");
+
+    // Supervision : les requêtes et le paiement sont comptés pour Prometheus.
+    const metrics = await app.inject({ url: "/metrics" });
+    assert.equal(metrics.statusCode, 200);
+    assert.match(metrics.body, /billetterie_payments_total\{[^}]*event="paid"[^}]*\} 1/);
+    assert.match(metrics.body, /billetterie_payments_amount_cents_total\{[^}]*event="paid"[^}]*\} 7700/);
+    assert.match(metrics.body, /http_server_requests_seconds_count\{[^}]*uri="\/api\/payment\/bookings\/:reference\/checkout"[^}]*\}/);
+    assert.match(metrics.body, /application="payment-service"/);
+    assert.match(metrics.body, /nodejs_eventloop_lag_seconds/);
     // La réservation est confirmée une seule fois ; c'est le service de réservation qui envoie l'e-mail.
     assert.deepEqual(fakeBookings.confirmed, ["ABCD2345"]);
     assert.equal(bookings.get("ABCD2345").status, "CONFIRMED");

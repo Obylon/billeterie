@@ -53,6 +53,12 @@ resource "kubernetes_deployment_v1" "this" {
     template {
       metadata {
         labels = local.labels
+        # Lues par Prometheus (projet monitoring) pour trouver les pods à surveiller.
+        annotations = var.metrics_path == null ? {} : {
+          "prometheus.io/scrape" = "true"
+          "prometheus.io/path"   = var.metrics_path
+          "prometheus.io/port"   = tostring(var.port)
+        }
       }
 
       spec {
@@ -202,6 +208,21 @@ resource "kubernetes_network_policy_v1" "this" {
       ports {
         port     = var.port
         protocol = "TCP"
+      }
+    }
+    # Prometheus vient d'un autre namespace : il lit les métriques, sur le même port.
+    dynamic "ingress" {
+      for_each = var.metrics_path == null ? [] : [var.monitoring_namespace]
+      content {
+        from {
+          namespace_selector {
+            match_labels = { "kubernetes.io/metadata.name" = ingress.value }
+          }
+        }
+        ports {
+          port     = var.port
+          protocol = "TCP"
+        }
       }
     }
   }

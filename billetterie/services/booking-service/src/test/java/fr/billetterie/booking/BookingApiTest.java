@@ -13,6 +13,8 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.hamcrest.Matchers.containsString;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -129,6 +131,18 @@ class BookingApiTest {
         mvc.perform(get("/api/booking/performances/{id}/availability", performance))
                 .andExpect(jsonPath("$.remaining", is(1)))
                 .andExpect(jsonPath("$.held", is(0)));
+    }
+
+    @Test
+    void countsBookingEventsForMonitoring() throws Exception {
+        String reference = book(3);
+        service.confirm(reference);
+        mvc.perform(delete("/api/booking/bookings/{ref}", reference).param("email", "ada@example.org"));
+        mvc.perform(get("/actuator/prometheus"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("billetterie_bookings_total{application=\"booking-service\",event=\"held\"}")))
+                .andExpect(content().string(containsString("billetterie_seats_total{application=\"booking-service\",event=\"confirmed\"}")))
+                .andExpect(content().string(containsString("billetterie_seats_total{application=\"booking-service\",event=\"cancelled\"}")));
     }
 
     @Test

@@ -9,6 +9,7 @@ module "app" {
   image_pull_secret = var.image_pull_secret
   replicas          = var.replicas
   port              = 8084
+  metrics_path      = "/metrics"
   run_as_user       = 10001
 
   env = {

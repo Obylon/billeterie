@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 from fastapi import BackgroundTasks, Depends, FastAPI, Response, status
 from pydantic import BaseModel, Field
 
-from . import mailer
+from . import mailer, metrics
 from .config import Settings
 from .templates import render
 
@@ -27,6 +27,11 @@ def settings() -> Settings:
 
 
 app = FastAPI(title="notification-service", docs_url="/docs", redoc_url=None)
+app.middleware("http")(metrics.record_requests)
+
+
+def deliver(config: Settings, to: str, mail, template: str) -> None:
+    metrics.email_sent(template, mailer.send(config, to, mail))
 
 
 @app.post("/notifications", status_code=status.HTTP_202_ACCEPTED)
@@ -40,7 +45,7 @@ def notify(notification: Notification, background: BackgroundTasks, config: Anno
             media_type="application/problem+json",
             content=f'{{"title":"Unprocessable Content","status":422,"detail":"Données incomplètes : {error}"}}',
         )
-    background.add_task(mailer.send, config, notification.to, mail)
+    background.add_task(deliver, config, notification.to, mail, notification.template)
     return {"status": "accepted"}
 
 
@@ -58,3 +63,8 @@ def ready(response: Response, config: Annotated[Settings, Depends(settings)]):
     except (OSError, smtplib.SMTPException):
         response.status_code = 503
         return {"status": "DOWN", "smtp": f"{config.smtp_host}:{config.smtp_port}"}
+
+
+@app.get("/metrics", include_in_schema=False)
+def prometheus_metrics():
+    return metrics.expose()

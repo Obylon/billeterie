@@ -5,6 +5,8 @@ import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.hamcrest.Matchers.containsString;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -33,6 +35,16 @@ class CatalogApiTest {
 
     @Autowired
     MockMvc mvc;
+
+    @Test
+    void exposesPrometheusMetricsForMonitoring() throws Exception {
+        mvc.perform(get("/api/catalog/events")).andExpect(status().isOk());
+        mvc.perform(get("/actuator/prometheus"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("http_server_requests_seconds_bucket")))
+                .andExpect(content().string(containsString("application=\"catalog-service\"")))
+                .andExpect(content().string(containsString("jvm_memory_used_bytes")));
+    }
 
     @Test
     void paginatesUpcomingEvents() throws Exception {

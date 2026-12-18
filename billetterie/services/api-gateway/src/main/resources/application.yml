@@ -60,4 +60,12 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        # prometheus : lu par la supervision dans le cluster (l'Ingress n'expose que /api).
+        include: health,info,prometheus
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      # Histogrammes des temps de réponse : percentiles calculés par Prometheus.
+      percentiles-histogram:
+        http.server.requests: true

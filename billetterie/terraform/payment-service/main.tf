@@ -20,6 +20,7 @@ module "app" {
   image_pull_secret = var.image_pull_secret
   replicas          = var.replicas
   port              = 8083
+  metrics_path      = "/metrics"
   run_as_user       = 1000 # l'utilisateur node de l'image
 
   env = {

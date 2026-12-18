@@ -10,6 +10,7 @@ module "app" {
   image_pull_secret = var.image_pull_secret
   replicas          = var.replicas
   port              = 8082
+  metrics_path      = "/actuator/prometheus"
   run_as_user       = 10001
 
   env = {

@@ -1,5 +1,6 @@
 import Fastify from "fastify";
 import { HttpError } from "./clients.js";
+import { createMetrics } from "./metrics.js";
 
 const reference = { type: "string", pattern: "^[A-Za-z0-9]{1,16}$" };
 const email = { type: "string", minLength: 3, maxLength: 254 };
@@ -42,6 +43,18 @@ function view(booking, rows) {
  */
 export function buildApp({ pool, bookings, notifications, gateway, siteUrl, now = () => new Date(), logger = true }) {
   const app = Fastify({ logger, ajv: { customOptions: { removeAdditional: false, coerceTypes: false } } });
+  const metrics = createMetrics("payment-service");
+
+  // Toutes les requêtes, sauf les sondes de Kubernetes et la lecture des métriques elle-même.
+  app.addHook("onResponse", async (request, reply) => {
+    const uri = request.routeOptions.url ?? "UNKNOWN";
+    if (uri.startsWith("/health") || uri === "/metrics") return;
+    metrics.request(request.method, uri, reply.statusCode, reply.elapsedTime / 1000);
+  });
+  app.get("/metrics", async (request, reply) => {
+    reply.type(metrics.registry.contentType);
+    return metrics.registry.metrics();
+  });
 
   const rows = async (ref) =>
     (await pool.query("SELECT * FROM payment WHERE booking_reference = $1 ORDER BY created_at DESC", [ref])).rows;
@@ -64,7 +77,10 @@ export function buildApp({ pool, bookings, notifications, gateway, siteUrl, now 
         "UPDATE payment SET status = 'SUCCEEDED', paid_at = now(), payment_intent_id = $2 WHERE id = $1 AND status = 'PENDING' RETURNING *",
         [row.id, paymentIntent],
       );
-      if (updated.length) await confirmBooking(updated[0]);
+      if (updated.length) {
+        metrics.payment("paid", updated[0].amount_cents);
+        await confirmBooking(updated[0]);
+      }
     } catch (error) {
       if (error.code !== "23505") throw error;
       // Déjà payée par une autre session : ce second paiement est remboursé tout de suite.
@@ -73,6 +89,7 @@ export function buildApp({ pool, bookings, notifications, gateway, siteUrl, now 
         "UPDATE payment SET status = 'DUPLICATE_REFUNDED', paid_at = now(), refunded_at = now(), payment_intent_id = $2 WHERE id = $1",
         [row.id, paymentIntent],
       );
+      metrics.payment("duplicate_refunded", row.amount_cents);
       app.log.warn({ reference: row.booking_reference }, "Double paiement remboursé");
     }
   }
@@ -91,6 +108,7 @@ export function buildApp({ pool, bookings, notifications, gateway, siteUrl, now 
       "UPDATE payment SET status = 'LATE_REFUNDED', refunded_at = now() WHERE id = $1 AND status = 'SUCCEEDED'",
       [row.id],
     );
+    if (rowCount) metrics.payment("late_refunded", row.amount_cents);
     app.log.warn({ reference: row.booking_reference }, "Paiement arrivé après la fin du délai : remboursé");
     const booking = rowCount && row.customer_email ? await bookings.get(row.booking_reference) : null;
     if (booking) notifications.send("payment-refunded", row.customer_email, mailData(booking, row.amount_cents));
@@ -106,7 +124,8 @@ export function buildApp({ pool, bookings, notifications, gateway, siteUrl, now 
     if (session.paid) return markPaid(row, session.paymentIntent);
     const late = row.hold_expires_at && new Date(row.hold_expires_at) <= now();
     if (session.expired || (late && (await gateway.expireCheckout(row.checkout_session_id)))) {
-      await pool.query("UPDATE payment SET status = 'EXPIRED' WHERE id = $1 AND status = 'PENDING'", [row.id]);
+      const { rowCount } = await pool.query("UPDATE payment SET status = 'EXPIRED' WHERE id = $1 AND status = 'PENDING'", [row.id]);
+      if (rowCount) metrics.payment("expired");
     }
   }
 
@@ -215,6 +234,7 @@ export function buildApp({ pool, bookings, notifications, gateway, siteUrl, now 
        VALUES ($1, $2, 'PENDING', $3, $4, $5)`,
       [booking.reference, booking.totalCents, session.id, mail.toLowerCase(), booking.expiresAt ?? null],
     );
+    metrics.payment("opened");
     return { clientSecret: session.clientSecret, publishableKey: stripe.publishableKey };
   });
 
@@ -235,7 +255,10 @@ export function buildApp({ pool, bookings, notifications, gateway, siteUrl, now 
         "UPDATE payment SET status = 'REFUNDED', refunded_at = now() WHERE id = $1 AND status = 'SUCCEEDED'",
         [paid.id],
       );
-      if (rowCount) notifications.send("payment-refunded", mail, mailData(booking, paid.amount_cents));
+      if (rowCount) {
+        metrics.payment("refunded", paid.amount_cents);
+        notifications.send("payment-refunded", mail, mailData(booking, paid.amount_cents));
+      }
     }
     return view(booking, await rows(booking.reference));
   });

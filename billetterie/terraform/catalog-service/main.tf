@@ -9,6 +9,7 @@ module "app" {
   image_pull_secret = var.image_pull_secret
   replicas          = var.replicas
   port              = 8081
+  metrics_path      = "/actuator/prometheus"
   run_as_user       = 10001
 
   # Sans les données de démo, le catalogue démarre vide (à décider avant le premier démarrage).

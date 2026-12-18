@@ -66,6 +66,18 @@ class GatewayRoutingTest {
     }
 
     @Test
+    void exposesPrometheusMetricsPerRoute() {
+        client.get().uri("/api/catalog/events").exchange().expectStatus().isOk();
+        client.get().uri("/actuator/prometheus").exchange()
+                .expectStatus().isOk()
+                .expectBody(String.class).value(body -> {
+                    if (!body.contains("application=\"api-gateway\"") || !body.contains("http_server_requests_seconds_bucket")) {
+                        throw new AssertionError("métriques Prometheus incomplètes");
+                    }
+                });
+    }
+
+    @Test
     void doesNotExposeOtherPathsOrWrites() {
         client.get().uri("/swagger-ui.html").exchange().expectStatus().isNotFound();
         client.post().uri("/api/catalog/events").exchange().expectStatus().isNotFound();

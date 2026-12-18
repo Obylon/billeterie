@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -48,6 +49,7 @@ public class BookingService {
     private final Duration hold;
     private final Duration grace;
     private final SecureRandom random = new SecureRandom();
+    private final MeterRegistry metrics;
 
     /**
      * @param hold durée pendant laquelle les places sont bloquées pour laisser le temps de payer
@@ -56,7 +58,8 @@ public class BookingService {
      */
     public BookingService(BookingRepository repository, CatalogClient catalog, TransactionTemplate transaction,
             NotificationClient notifications, Clock clock, @Value("${booking.max-tickets}") int maxTickets,
-            @Value("${booking.hold}") Duration hold, @Value("${booking.expiry-grace}") Duration grace) {
+            @Value("${booking.hold}") Duration hold, @Value("${booking.expiry-grace}") Duration grace,
+            MeterRegistry metrics) {
         this.repository = repository;
         this.catalog = catalog;
         this.transaction = transaction;
@@ -65,6 +68,16 @@ public class BookingService {
         this.maxTickets = maxTickets;
         this.hold = hold;
         this.grace = grace;
+        this.metrics = metrics;
+    }
+
+    /**
+     * Compte un événement de réservation pour la supervision (billetterie_bookings_total et
+     * billetterie_seats_total dans Prometheus) : places bloquées, payées, annulées, expirées.
+     */
+    private void count(String event, int seats) {
+        metrics.counter("billetterie.bookings", "event", event).increment();
+        metrics.counter("billetterie.seats", "event", event).increment(seats);
     }
 
     public BookingView book(BookingRequest request) {
@@ -101,6 +114,7 @@ public class BookingService {
             OffsetDateTime expiresAt = OffsetDateTime.now(clock).plus(hold);
             return insertWithUniqueReference(summary, name, email, phone, total, expiresAt, tickets);
         });
+        count("held", quantity);
         // Pas d'e-mail ici : les places sont seulement bloquées. Il part quand le paiement confirme la réservation.
         return repository.find(reference).orElseThrow().view();
     }
@@ -132,6 +146,7 @@ public class BookingService {
             }
         });
         if (confirmedNow[0]) {
+            count("confirmed", seats(confirmed));
             notifications.bookingConfirmed(confirmed, email[0]);
         }
         return confirmed;
@@ -145,6 +160,7 @@ public class BookingService {
         do {
             expired = transaction.execute(status -> repository.expire(before, 100));
             if (!expired.isEmpty()) {
+                metrics.counter("billetterie.bookings", "event", "expired").increment(expired.size());
                 log.info("{} réservation(s) non payée(s) à temps : places remises en vente", expired.size());
             }
         } while (expired.size() == 100);
@@ -168,6 +184,7 @@ public class BookingService {
     /** Annule et rend les places. Annuler une réservation déjà annulée ne change rien. */
     public BookingView cancel(String reference, String email) {
         boolean[] cancelledNow = {false};
+        int[] released = {0};
         BookingView cancelled = transaction.execute(status -> {
             BookingRepository.Stored booking = owned(repository.findForUpdate(reference), email);
             BookingView view = booking.view();
@@ -179,11 +196,15 @@ public class BookingService {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "La représentation a déjà commencé");
             }
             repository.cancel(booking.id(), now);
-            repository.release(view.performance().id(), view.tickets().stream().mapToInt(Ticket::quantity).sum());
+            released[0] = seats(view);
+            repository.release(view.performance().id(), released[0]);
             // Pas d'e-mail pour des places seulement bloquées : le client vient lui-même de les libérer.
             cancelledNow[0] = view.status() == Status.CONFIRMED;
             return repository.find(reference).orElseThrow().view();
         });
+        if (released[0] > 0) {
+            count("cancelled", released[0]);
+        }
         if (cancelledNow[0]) {
             notifications.bookingCancelled(cancelled, email.strip());
         }
@@ -195,6 +216,10 @@ public class BookingService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Représentation introuvable"));
         int remaining = Math.max(performance.capacity() - repository.booked(performanceId), 0);
         return new Availability(performanceId, performance.capacity(), remaining, repository.held(performanceId));
+    }
+
+    private static int seats(BookingView booking) {
+        return booking.tickets().stream().mapToInt(Ticket::quantity).sum();
     }
 
     /** Regroupe les lignes d'un même tarif et leur donne le prix du catalogue : le client n'envoie jamais de prix. */

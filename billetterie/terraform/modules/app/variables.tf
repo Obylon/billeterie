@@ -87,3 +87,15 @@ variable "ingress" {
   })
   default = null
 }
+
+variable "metrics_path" {
+  description = "Chemin des métriques Prometheus sur le port du service (ex. /actuator/prometheus) ; null si l'application n'en expose pas."
+  type        = string
+  default     = null
+}
+
+variable "monitoring_namespace" {
+  description = "Namespace de la supervision (Prometheus), autorisé à lire les métriques malgré la NetworkPolicy."
+  type        = string
+  default     = "monitoring"
+}

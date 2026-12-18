@@ -125,3 +125,12 @@ def test_formats():
     assert euros(1950) == "19,50 €"
     assert euros(123400) == "1 234 €"
     assert when("2026-07-14T19:30:00Z") == "mardi 14 juillet 2026 à 21 h 30"
+
+
+def test_metrics(inbox, client):
+    client.post("/notifications", json={"template": "booking-confirmed", "to": "c@example.com", "data": BOOKING})
+    page = client.get("/metrics")
+    assert page.status_code == 200
+    assert 'billetterie_emails_total{application="notification-service",outcome="sent",template="booking-confirmed"}' in page.text
+    assert 'uri="/notifications"' in page.text
+    assert "process_resident_memory_bytes" in page.text
