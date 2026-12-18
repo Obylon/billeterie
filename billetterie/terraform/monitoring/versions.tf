@@ -16,5 +16,5 @@ terraform {
     }
   }
 
-  # State local par défaut (terraform.tfstate dans ce dossier, ignoré par git) : il contient le mot de passe Grafana.
+  # State local par défaut (terraform.tfstate dans ce dossier, ignoré par git) : il contient le mot de passe du tableau de bord.
 }

@@ -46,6 +46,8 @@ jobs:
             context: billetterie/services/api-gateway
           - app: web
             context: billetterie/apps/web
+          - app: supervision
+            context: billetterie/apps/supervision
 
     steps:
       - uses: actions/checkout@v7

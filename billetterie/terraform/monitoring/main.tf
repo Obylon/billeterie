@@ -1,5 +1,5 @@
-# Supervision du cluster et de la billetterie : Prometheus (métriques), Loki (logs), Alloy (collecte des logs)
-# et Grafana avec un tableau de bord par service. Charts Helm officiels, publiés sur ghcr.io.
+# Supervision du cluster et de la billetterie : Prometheus (métriques), Loki (logs), Alloy (collecte des logs),
+# charts Helm officiels publiés sur ghcr.io, et le tableau de bord maison (apps/supervision) qui les lit.
 
 resource "kubernetes_namespace_v1" "monitoring" {
   metadata {
@@ -7,40 +7,10 @@ resource "kubernetes_namespace_v1" "monitoring" {
   }
 }
 
-resource "random_password" "grafana" {
-  length  = 20
-  special = false
-}
-
-# Le mot de passe de Grafana reste dans un Secret : il n'apparaît pas dans les valeurs Helm.
-resource "kubernetes_secret_v1" "grafana_admin" {
-  metadata {
-    name      = "grafana-admin"
-    namespace = kubernetes_namespace_v1.monitoring.metadata[0].name
-  }
-  data = {
-    admin-user     = "admin"
-    admin-password = random_password.grafana.result
-  }
-}
-
-# Le tableau de bord de la billetterie : le sidecar de Grafana charge les ConfigMap marquées grafana_dashboard.
-resource "kubernetes_config_map_v1" "dashboard" {
-  metadata {
-    name      = "billetterie-supervision"
-    namespace = kubernetes_namespace_v1.monitoring.metadata[0].name
-    labels    = { grafana_dashboard = "1" }
-  }
-  data = {
-    "billetterie-supervision.json" = replace(file("${path.module}/dashboards/billetterie-supervision.json"), "$${app_namespace}", var.app_namespace)
-  }
-}
-
 locals {
   settings = {
     namespace     = var.namespace
     app_namespace = var.app_namespace
-    grafana_host  = var.grafana_host
     ingress_class = var.ingress_class
     retention     = var.retention
     storage_size  = var.storage_size
@@ -77,6 +47,8 @@ resource "helm_release" "alloy" {
   chart      = "alloy"
   version    = var.chart_versions.alloy
   values     = [file("${path.module}/values/alloy.yaml")]
+  # Le premier téléchargement de l'image peut dépasser 5 minutes.
+  timeout    = 600
   depends_on = [helm_release.loki, kubernetes_config_map_v1.alloy]
 }
 
@@ -88,5 +60,67 @@ resource "helm_release" "prometheus" {
   version    = var.chart_versions.kube_prometheus_stack
   values     = [templatefile("${path.module}/values/kube-prometheus-stack.yaml", local.settings)]
   timeout    = 900
-  depends_on = [kubernetes_secret_v1.grafana_admin, kubernetes_config_map_v1.dashboard, helm_release.loki]
+  depends_on = [helm_release.loki]
+}
+
+# Le tableau de bord maison : SLI et SLA, conteneurs, requêtes et logs, mis à jour en direct.
+resource "random_password" "dashboard" {
+  length  = 20
+  special = false
+}
+
+# Le mot de passe reste dans un Secret, jamais dans la définition du Deployment.
+resource "kubernetes_secret_v1" "dashboard" {
+  metadata {
+    name      = "supervision"
+    namespace = kubernetes_namespace_v1.monitoring.metadata[0].name
+  }
+  data = {
+    DASHBOARD_PASSWORD = random_password.dashboard.result
+  }
+}
+
+module "supervision" {
+  source = "../modules/app"
+
+  name              = "supervision"
+  namespace         = kubernetes_namespace_v1.monitoring.metadata[0].name
+  image             = var.supervision_image
+  image_pull_secret = var.image_pull_secret
+  replicas          = 1
+  port              = 8090
+  run_as_user       = 1000 # l'utilisateur node de l'image
+
+  env = {
+    PROMETHEUS_URL = "http://prometheus-kube-prometheus-prometheus.${var.namespace}.svc:9090"
+    LOKI_URL       = "http://loki.${var.namespace}.svc:3100"
+    APP_NAMESPACE  = var.app_namespace
+    DASHBOARD_USER = "admin"
+    REFRESH_MS     = "5000"
+  }
+
+  secret_env = {
+    DASHBOARD_PASSWORD = { secret = kubernetes_secret_v1.dashboard.metadata[0].name, key = "DASHBOARD_PASSWORD" }
+  }
+
+  health = {
+    liveness  = "/healthz"
+    readiness = "/healthz"
+  }
+
+  resources = {
+    cpu_request    = "20m"
+    memory_request = "48Mi"
+    memory_limit   = "128Mi"
+  }
+
+  writable_dirs = { tmp = "/tmp" }
+
+  ingress = {
+    host  = var.dashboard_host
+    path  = "/"
+    class = var.ingress_class
+  }
+
+  depends_on = [helm_release.prometheus, helm_release.loki]
 }

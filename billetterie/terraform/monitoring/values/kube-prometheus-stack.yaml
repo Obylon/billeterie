@@ -1,8 +1,8 @@
-# Prometheus, Grafana, kube-state-metrics (état des objets Kubernetes) et node-exporter (machines).
+# Prometheus, kube-state-metrics (état des objets Kubernetes) et node-exporter (machines).
 # Les métriques des conteneurs (CPU, mémoire, réseau, disque) viennent de cAdvisor, dans le kubelet.
 # Modèle Terraform : les $${...} sont remplis par main.tf.
 
-# Pas d'alertes par e-mail ou Slack dans ce projet : l'état des alertes se lit dans Grafana.
+# Pas d'alertes par e-mail ou Slack dans ce projet : l'état des alertes se lit dans Prometheus.
 alertmanager:
   enabled: false
 
@@ -143,48 +143,6 @@ prometheus-node-exporter:
     requests: { cpu: 10m, memory: 24Mi }
     limits: { memory: 64Mi }
 
+# Pas de Grafana : le tableau de bord maison (apps/supervision) lit Prometheus et Loki directement.
 grafana:
-  adminUser: admin
-  admin:
-    existingSecret: grafana-admin
-    userKey: admin-user
-    passwordKey: admin-password
-  defaultDashboardsTimezone: browser
-  resources:
-    requests: { cpu: 50m, memory: 160Mi }
-    limits: { memory: 384Mi }
-  ingress:
-    enabled: true
-%{ if ingress_class != null ~}
-    ingressClassName: ${ingress_class}
-%{ endif ~}
-    hosts: [${grafana_host}]
-    path: /
-  grafana.ini:
-    server:
-      root_url: http://${grafana_host}:30080
-    users:
-      default_theme: dark
-      default_language: fr-FR
-    analytics:
-      reporting_enabled: false
-      check_for_updates: false
-    dashboards:
-      # Rafraîchissement automatique toutes les 5 s, sans bouton à cliquer.
-      min_refresh_interval: 5s
-      # Le tableau de bord de la billetterie s'ouvre à la connexion.
-      default_home_dashboard_path: /tmp/dashboards/billetterie-supervision.json
-  sidecar:
-    dashboards:
-      enabled: true
-      label: grafana_dashboard
-      labelValue: "1"
-      searchNamespace: ALL
-  additionalDataSources:
-    - name: Loki
-      uid: loki
-      type: loki
-      access: proxy
-      url: http://loki.${namespace}.svc:3100
-      jsonData:
-        maxLines: 1000
+  enabled: false

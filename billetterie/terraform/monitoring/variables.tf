@@ -22,10 +22,22 @@ variable "app_namespace" {
   default     = "billetterie"
 }
 
-variable "grafana_host" {
-  description = "Nom de domaine de Grafana, servi par l'Ingress du cluster (Traefik, port 30080)."
+variable "dashboard_host" {
+  description = "Nom de domaine du tableau de bord de supervision, servi par l'Ingress du cluster (Traefik, port 30080)."
   type        = string
-  default     = "grafana.billetterie.local"
+  default     = "supervision.billetterie.local"
+}
+
+variable "supervision_image" {
+  description = "Image du tableau de bord de supervision (apps/supervision), registre et tag compris."
+  type        = string
+  default     = "192.168.253.11:5000/billetterie/supervision:0.8.0"
+}
+
+variable "image_pull_secret" {
+  description = "Secret docker-registry pour un registre privé ; null si le registre est public."
+  type        = string
+  default     = null
 }
 
 variable "ingress_class" {

@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Supervision de la billetterie</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="top-title">
+      <h1>Supervision de la billetterie</h1>
+      <p class="live" id="live"><span class="live-dot" aria-hidden="true"></span><span id="live-text">Connexion…</span></p>
+    </div>
+    <div class="range" role="radiogroup" aria-label="Période analysée">
+      <span class="range-label">Période</span>
+      <button type="button" role="radio" data-range="1h" aria-checked="true">1 h</button>
+      <button type="button" role="radio" data-range="6h" aria-checked="false">6 h</button>
+      <button type="button" role="radio" data-range="24h" aria-checked="false">24 h</button>
+      <button type="button" role="radio" data-range="7d" aria-checked="false">7 j</button>
+      <button type="button" role="radio" data-range="30d" aria-checked="false">30 j</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="verdict status-unknown" id="verdict" aria-live="polite">
+      <span class="verdict-icon" id="verdict-icon" aria-hidden="true">…</span>
+      <div>
+        <p class="verdict-title" id="verdict-title">Chargement des données…</p>
+        <p class="verdict-detail" id="verdict-detail">La page se met à jour toute seule, toutes les 5 secondes.</p>
+      </div>
+    </section>
+    <p class="missing" id="missing" hidden></p>
+
+    <section class="block" aria-labelledby="h-sla">
+      <div class="block-head">
+        <h2 id="h-sla">Qualité de service de la billetterie</h2>
+        <p class="help">Le <strong>SLI</strong> est ce qu'on mesure vraiment : la part du temps et des requêtes où le site a fonctionné.
+          Le <strong>SLA</strong> est l'engagement : 99,9 % = au plus 43 min de panne par mois.</p>
+      </div>
+      <div class="sla">
+        <div class="hero">
+          <p class="hero-label">SLI total sur <span class="range-name">1 heure</span></p>
+          <p class="hero-value" id="hero-sli">—</p>
+          <p class="hero-goal">Objectif (SLA) : <strong id="hero-sla">—</strong></p>
+          <p class="badge" id="hero-status"><span class="badge-icon" aria-hidden="true">?</span><span class="badge-text">—</span></p>
+        </div>
+        <div class="sla-facts">
+          <div class="fact">
+            <p class="fact-label">Disponibilité du parcours d'achat</p>
+            <p class="fact-value" id="fact-avail">—</p>
+            <p class="fact-help">Part du temps où site, gateway, catalogue, réservation, paiement et leurs bases marchaient tous.</p>
+          </div>
+          <div class="fact">
+            <p class="fact-label">Requêtes réussies</p>
+            <p class="fact-value" id="fact-req">—</p>
+            <p class="fact-help">Part des demandes du site servies sans erreur serveur (vu par la gateway).</p>
+          </div>
+          <div class="fact">
+            <p class="fact-label">Temps de panne cumulé</p>
+            <p class="fact-value" id="fact-downtime">—</p>
+            <p class="fact-help">Sur la période choisie.</p>
+          </div>
+          <div class="fact fact-wide">
+            <p class="fact-label">Marge d'erreur restante <span class="fact-aside">(budget d'erreur)</span></p>
+            <div class="bar bar-large" id="fact-budget-bar"><span class="bar-fill"></span></div>
+            <p class="fact-help" id="fact-budget">—</p>
+          </div>
+        </div>
+      </div>
+      <div class="tiles" id="now-tiles"></div>
+    </section>
+
+    <section class="block" aria-labelledby="h-services">
+      <div class="block-head">
+        <h2 id="h-services">Services</h2>
+        <p class="help">Une ligne par service. Les services en panne apparaissent en premier. Cliquez une ligne pour voir ses logs.</p>
+      </div>
+      <div class="table-wrap">
+        <table class="services">
+          <thead>
+            <tr>
+              <th scope="col">Service</th>
+              <th scope="col">État</th>
+              <th scope="col" title="Le plus bas des deux SLI : disponibilité et requêtes réussies">SLI</th>
+              <th scope="col">SLA</th>
+              <th scope="col">Engagement</th>
+              <th scope="col" title="Part de la panne tolérée par le SLA pas encore consommée">Marge d'erreur</th>
+              <th scope="col">Pods prêts</th>
+              <th scope="col" title="Redémarrages des conteneurs sur 24 heures">Redém. 24 h</th>
+              <th scope="col" title="En pourcentage d'un cœur de processeur">CPU</th>
+              <th scope="col" title="Mémoire utilisée, et part de la limite du conteneur">Mémoire</th>
+              <th scope="col">Requêtes/s</th>
+              <th scope="col" title="Part des réponses en erreur serveur (5xx)">Erreurs</th>
+              <th scope="col" title="95 % des réponses sont plus rapides que ce temps">Temps de réponse</th>
+            </tr>
+          </thead>
+          <tbody id="services-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="block" aria-labelledby="h-avail">
+      <div class="block-head">
+        <h2 id="h-avail">Disponibilité dans le temps</h2>
+        <p class="help">Vert : au moins un pod prêt. Rouge : en panne. Gris : aucun pod (la fonction des billets s'éteint quand personne ne s'en sert).</p>
+      </div>
+      <div class="strip" id="strip"></div>
+    </section>
+
+    <section class="block" aria-labelledby="h-charts">
+      <div class="block-head">
+        <h2 id="h-charts">Charge et ressources</h2>
+        <p class="help">Survolez un graphique pour lire les valeurs de chaque service à un instant donné.</p>
+      </div>
+      <div class="charts">
+        <figure class="chart" id="chart-rps" data-kind="rps">
+          <figcaption><h3>Requêtes par seconde</h3><p class="help">Combien de demandes chaque service reçoit.</p></figcaption>
+        </figure>
+        <figure class="chart" id="chart-p95" data-kind="p95">
+          <figcaption><h3>Temps de réponse</h3><p class="help">95 % des réponses arrivent plus vite que cette durée.</p></figcaption>
+        </figure>
+        <figure class="chart" id="chart-cpu" data-kind="cpu">
+          <figcaption><h3>Processeur (CPU)</h3><p class="help">100 % = un cœur de processeur entier.</p></figcaption>
+        </figure>
+        <figure class="chart" id="chart-memory" data-kind="memory">
+          <figcaption><h3>Mémoire</h3><p class="help">Mémoire réellement occupée par chaque service.</p></figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="block" aria-labelledby="h-business">
+      <div class="block-head">
+        <h2 id="h-business">Activité de la billetterie</h2>
+        <p class="help">Sur la période choisie.</p>
+      </div>
+      <div class="tiles" id="business"></div>
+    </section>
+
+    <section class="block" aria-labelledby="h-logs" id="logs-section">
+      <div class="block-head">
+        <h2 id="h-logs">Logs</h2>
+        <p class="help">Les dernières lignes écrites par les services, sur l'heure écoulée. La liste se met à jour toute seule ; elle se fige quand la souris est dessus.</p>
+      </div>
+      <form class="filters" id="log-filters">
+        <label>Service
+          <select id="log-app"><option value="">Tous</option></select>
+        </label>
+        <label>Niveau
+          <select id="log-level">
+            <option value="">Tous</option>
+            <option value="error">Erreurs</option>
+            <option value="warn">Avertissements</option>
+            <option value="info">Informations</option>
+            <option value="debug">Débogage</option>
+          </select>
+        </label>
+        <label class="filter-text">Texte
+          <input type="search" id="log-text" placeholder="Rechercher dans les logs" autocomplete="off" maxlength="200">
+        </label>
+        <p class="logs-state" id="logs-state" aria-live="polite"></p>
+      </form>
+      <ol class="logs" id="logs" tabindex="0" aria-label="Lignes de logs"></ol>
+    </section>
+  </main>
+  <footer class="foot">Données : Prometheus (métriques) et Loki (logs), lues toutes les 5 secondes.</footer>
+</body>
+</html>

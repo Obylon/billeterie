@@ -15,7 +15,7 @@ Un projet Terraform par application, chacun avec son propre state : on peut dép
 | `mailpit` | Boîte e-mail de test (SMTP 1025, interface web 8025) | Ingress `http://mail.billetterie.local` |
 | `api-gateway` | API gateway, port 8080 | Ingress `http://<host>/api` |
 | `web` | Front Next.js, port 3000 | Ingress `http://<host>/` |
-| `monitoring` | Supervision : Prometheus, Grafana, Loki, Alloy (namespace `monitoring`) | Ingress `http://grafana.billetterie.local` |
+| `monitoring` | Supervision : Prometheus, Loki, Alloy et le tableau de bord maison `supervision` (namespace `monitoring`) | Ingress `http://supervision.billetterie.local` |
 
 `modules/app` regroupe ce qui est commun aux applications sans état (Deployment, Service, NetworkPolicy, Ingress). Chaque projet l'appelle avec ses propres réglages.
 
@@ -103,36 +103,41 @@ Terraform range la clé secrète dans le Secret `payment-stripe` ; la clé publi
 
 Les e-mails arrivent dans Mailpit, sur `http://mail.billetterie.local:30080`, après avoir ajouté `192.168.253.12 mail.billetterie.local` au fichier hosts du poste.
 
-## Supervision : Prometheus, Grafana, Loki
+## Supervision : Prometheus, Loki et le tableau de bord maison
 
 Le projet `monitoring` installe, avec les charts Helm officiels publiés sur ghcr.io :
 
-- **Prometheus** (kube-prometheus-stack) : métriques des conteneurs (CPU, mémoire, réseau, disque, via le kubelet), état des pods (kube-state-metrics), machines (node-exporter), et métriques des services de la billetterie ;
+- **Prometheus** (kube-prometheus-stack, sans Grafana) : métriques des conteneurs (CPU, mémoire, réseau, via le kubelet), état des pods (kube-state-metrics), machines (node-exporter), et métriques des services de la billetterie ;
 - **Loki** et **Alloy** : les logs de tous les conteneurs, avec leur niveau (error, warn, info, debug) ;
-- **Grafana**, avec le tableau de bord « Billetterie — supervision des services », ouvert à la connexion et mis à jour en direct.
+- le **tableau de bord de supervision** (`apps/supervision`, image `supervision`), une page faite pour la billetterie qui lit Prometheus et Loki et se met à jour toute seule toutes les 5 secondes.
+
+Ajouter d'abord au fichier hosts de Windows (PowerShell en administrateur) :
+
+```powershell
+Add-Content -Path C:\Windows\System32\drivers\etc\hosts -Value "192.168.253.12 supervision.billetterie.local"
+```
+
+Puis, une fois l'image `supervision` construite (`construire-images.ps1`) :
 
 ```powershell
 terraform -chdir=billetterie/terraform/monitoring init
-terraform -chdir=billetterie/terraform/monitoring apply
-terraform -chdir=billetterie/terraform/monitoring output -raw grafana_password
+terraform -chdir=billetterie/terraform/monitoring apply -var supervision_image=192.168.253.11:5000/billetterie/supervision:0.8.0
+terraform -chdir=billetterie/terraform/monitoring output -raw dashboard_password
 ```
 
-Grafana : http://grafana.billetterie.local:30080, utilisateur `admin` et le mot de passe affiché par la dernière commande. Ajouter `grafana.billetterie.local` au fichier hosts de Windows, avec la même adresse que `billetterie.local`.
+Tableau de bord : http://supervision.billetterie.local:30080, utilisateur `admin` et le mot de passe affiché par la dernière commande.
 
 Les services exposent leurs métriques : `/actuator/prometheus` pour les services Spring, `/metrics` pour le paiement et les notifications. Le module `app` pose les annotations `prometheus.io/*` sur leurs pods et ouvre leur NetworkPolicy au namespace `monitoring`. Après le premier déploiement de `monitoring`, réappliquer les projets des services pour que Prometheus les trouve.
 
-Le tableau de bord, filtrable par service :
+Ce que montre la page, en un coup d'œil :
 
-| Section | Contenu |
+| Partie | Ce qu'on y lit |
 | --- | --- |
-| Vue d'ensemble | services joignables, pods prêts, redémarrages, requêtes/s, taux d'erreurs 5xx, latence p95, CPU et mémoire |
-| SLI et SLA | SLI total et par service (disponibilité, requêtes réussies), SLA de 99,9 %, tenu ou non, budget d'erreur restant, temps d'indisponibilité, chronologie des pannes |
-| Activité de la billetterie | places bloquées, payées, libérées, réservations expirées, montants encaissés et remboursés, e-mails |
-| Requêtes HTTP | requêtes/s, erreurs, temps de réponse par service, routes les plus lentes |
-| Conteneurs | CPU, mémoire (et part de la limite), réseau, disque, freinage CPU, redémarrages, état de chaque pod |
-| Moteurs d'exécution | heap et GC de la JVM, connexions à la base, boucle d'événements Node.js, mémoire des processus |
-| Nœuds | CPU, mémoire, disque de chaque machine |
-| Logs | volume par niveau, erreurs par service, logs filtrables par service, niveau et texte |
+| État général | la billetterie fonctionne-t-elle ? SLI total comparé au SLA de 99,9 %, temps de panne, budget d'erreur restant |
+| Services | pour chaque service : en ligne ou en panne, SLI, SLA tenu ou non, pods prêts, redémarrages, CPU, mémoire, requêtes, erreurs, temps de réponse |
+| Graphiques | requêtes, temps de réponse, CPU et mémoire par service, pannes au fil du temps |
+| Activité | places bloquées, payées, libérées, réservations expirées, montants encaissés et remboursés, e-mails |
+| Logs | les dernières lignes, filtrables par service, niveau et texte |
 
 ### SLI et SLA
 
@@ -149,7 +154,7 @@ Le **SLI retenu** est le plus bas des deux. Il est comparé au **SLA de 99,9 %**
 
 Avec une seule réplique par service, 99,9 % au total est exigeant : une mise à jour qui redémarre un pod, ou un nœud qui redémarre, consomme vite le budget. Pour le tenir, passer les services à 2 réplicas (`replicas = 2`). Les objectifs se changent dans `sla_objectives` (`terraform.tfvars`).
 
-Les règles Prometheus `billetterie:app_up`, `billetterie:application_up` et `billetterie:sla_objective` servent au calcul ; les alertes `ApplicationIndisponible` et `BilletterieIndisponible` se lisent dans Grafana (Alertes).
+Les règles Prometheus `billetterie:app_up`, `billetterie:application_up` et `billetterie:sla_objective` servent au calcul ; les alertes `ApplicationIndisponible` et `BilletterieIndisponible` se lisent dans Prometheus (page Alerts).
 
 ## À savoir
 
