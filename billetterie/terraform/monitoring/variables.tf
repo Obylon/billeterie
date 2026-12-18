@@ -31,7 +31,7 @@ variable "dashboard_host" {
 variable "supervision_image" {
   description = "Image du tableau de bord de supervision (apps/supervision), registre et tag compris."
   type        = string
-  default     = "192.168.253.11:5000/billetterie/supervision:0.8.2"
+  default     = "192.168.253.11:5000/billetterie/supervision:0.8.3"
 }
 
 variable "image_pull_secret" {

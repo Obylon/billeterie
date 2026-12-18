@@ -3,14 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Supervision de la billetterie</title>
+  <title>Régie · Souche</title>
+  <meta name="theme-color" content="#120e1c">
   <link rel="stylesheet" href="/style.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
   <header class="top">
     <div class="top-title">
-      <h1>Supervision de la billetterie</h1>
+      <p class="eyebrow">La régie · supervision en direct</p>
+      <h1 class="brand">Souche</h1>
       <p class="live" id="live"><span class="live-dot" aria-hidden="true"></span><span id="live-text">Connexion…</span></p>
     </div>
     <div class="range" role="radiogroup" aria-label="Période analysée">
@@ -187,6 +189,6 @@
       </div>
     </form>
   </dialog>
-  <footer class="foot">Données : Prometheus (métriques) et Loki (logs), lues toutes les 5 secondes.</footer>
+  <footer class="foot">Souche, la régie. Données : Prometheus (métriques) et Loki (logs), lues toutes les 5 secondes.</footer>
 </body>
 </html>

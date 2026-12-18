@@ -20,7 +20,7 @@ const config = {
 };
 
 const PUBLIC = join(import.meta.dirname, "..", "public");
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml" };
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".woff2": "font/woff2" };
 const LEVELS = new Set(["error", "warn", "info", "debug"]);
 const APP_NAME = /^[a-z0-9][a-z0-9-]{0,62}$/;
 
@@ -53,7 +53,8 @@ export function buildServer({ prom, logs, namespace, user, password, refreshMs =
   const send = (response, status, body, type = "application/json; charset=utf-8") => {
     response.writeHead(status, {
       "Content-Type": type,
-      "Cache-Control": "no-store",
+      // Les polices ne changent pas d'une version à l'autre : le navigateur les garde un jour.
+      "Cache-Control": type === "font/woff2" ? "private, max-age=86400" : "no-store",
       "X-Content-Type-Options": "nosniff",
       "Content-Security-Policy": "default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'",
       "Referrer-Policy": "no-referrer",
@@ -132,7 +133,7 @@ export function buildServer({ prom, logs, namespace, user, password, refreshMs =
 
       // Fichiers de la page.
       const file = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
-      if (!/^[a-z0-9-]+\.(html|js|css|svg)$/.test(file)) return send(response, 404, { error: "Introuvable" });
+      if (!/^[a-z0-9-]+\.(html|js|css|svg|woff2)$/.test(file)) return send(response, 404, { error: "Introuvable" });
       const body = await readFile(join(PUBLIC, file)).catch(() => null);
       if (!body) return send(response, 404, { error: "Introuvable" });
       return send(response, 200, body, TYPES[extname(file)]);
