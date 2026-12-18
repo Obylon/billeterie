@@ -186,7 +186,8 @@ function showMissing(errors) {
 }
 
 function renderVerdict(d) {
-  const down = d.services.filter((s) => s.up === 0);
+  // Un service coupé volontairement a aussi up = 0 : il a son propre message, plus bas.
+  const down = d.services.filter((s) => s.up === 0 && s.desired !== 0);
   const t = d.total;
   const period = RANGE_NAMES[d.range] ?? d.range;
   let status;
@@ -287,7 +288,7 @@ function renderNowTiles(d) {
 
 function renderServices(d) {
   const rows = [...d.services].sort((a, b) => {
-    const rank = (s) => (s.up === 0 ? 0 : s.desired === 0 ? 1 : objectiveLevel(s.sli, s.slo, s.sla) === "sla" ? 2 : objectiveLevel(s.sli, s.slo, s.sla) === "slo" ? 3 : 4);
+    const rank = (s) => (s.desired === 0 ? 1 : s.up === 0 ? 0 : objectiveLevel(s.sli, s.slo, s.sla) === "sla" ? 2 : objectiveLevel(s.sli, s.slo, s.sla) === "slo" ? 3 : 4);
     return rank(a) - rank(b) || label(a.app).localeCompare(label(b.app), "fr");
   });
   const noHttp = "Pas de donnée : ce service n'expose pas ses requêtes.";
@@ -296,7 +297,7 @@ function renderServices(d) {
     const tr = el("tr");
     tr.tabIndex = 0;
     tr.dataset.app = s.app;
-    if (s.up === 0) tr.classList.add("is-down");
+    if (s.up === 0 && s.desired !== 0) tr.classList.add("is-down");
     if (s.app === state.selectedApp) tr.classList.add("is-selected");
     tr.setAttribute("aria-label", `${label(s.app)} : voir ses logs`);
 

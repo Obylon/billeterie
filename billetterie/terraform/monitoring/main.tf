@@ -25,6 +25,9 @@ locals {
     critical_apps = join("|", var.critical_apps)
     critical      = length(var.critical_apps)
     scale_to_zero = var.scale_to_zero_apps
+    # Services qu'on peut couper : à 0 pod demandé, ils comptent comme en panne.
+    stoppable_deployments  = join("|", [for app, kind in var.controllable_apps : app if kind == "deployment"])
+    stoppable_statefulsets = join("|", [for app, kind in var.controllable_apps : app if kind == "statefulset"])
   }
 }
 

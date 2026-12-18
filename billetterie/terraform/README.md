@@ -155,7 +155,7 @@ Le **SLI retenu** est le plus bas des deux. Il est comparé à deux seuils :
 
 « Tenus » : SLI au-dessus du SLO. « SLO manqué, SLA tenu » : l'équipe doit réagir, les clients n'ont pas encore à se plaindre. « SLA non tenu » : l'engagement client est rompu.
 
-Une fonction Knative éteinte (aucun pod) compte comme disponible : la première demande la rallume.
+Une fonction Knative éteinte (aucun pod) compte comme disponible : la première demande la rallume. Un service coupé (0 pod demandé, depuis le tableau de bord ou kubectl) compte au contraire comme en panne.
 
 **Au total**, le SLI disponibilité est la part du temps où tout le parcours d'achat fonctionnait : site, gateway, catalogue, réservation, paiement et leurs bases (`critical_apps`). Il suffit que l'un tombe pour qu'on ne puisse plus réserver ni payer. Le SLI requêtes total est mesuré à la gateway, par laquelle passe chaque demande du site. Les objectifs du total sont les mêmes : SLO 99,9 %, SLA 99,5 %.
 

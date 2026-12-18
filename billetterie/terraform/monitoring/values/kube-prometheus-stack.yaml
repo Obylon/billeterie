@@ -57,6 +57,9 @@ additionalPrometheusRulesMap:
                   "app", "$1", "label_app", "(.+)"
                 )
               )
+                # Coupé (0 pod demandé, depuis le tableau de bord ou kubectl) : indisponible, ça compte comme une panne.
+                or max by (app) (label_replace(kube_deployment_spec_replicas{namespace="${app_namespace}", deployment=~"${stoppable_deployments}"} == 0, "app", "$1", "deployment", "(.+)"))
+                or max by (app) (label_replace(kube_statefulset_replicas{namespace="${app_namespace}", statefulset=~"${stoppable_statefulsets}"} == 0, "app", "$1", "statefulset", "(.+)"))
 %{ for app in scale_to_zero ~}
                 or label_replace(vector(1), "app", "${app}", "", "")
 %{ endfor ~}
