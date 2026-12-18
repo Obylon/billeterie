@@ -4,7 +4,7 @@ import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import { buildApp } from "../src/app.js";
 import { HttpError } from "../src/clients.js";
 import { createPool, migrate } from "../src/db.js";
-import { assertTestKey } from "../src/stripe.js";
+import { assertPublishableTestKey, assertTestKey } from "../src/stripe.js";
 
 const NOW = new Date("2026-06-01T12:00:00Z");
 let clock = NOW;
@@ -37,6 +37,7 @@ const fakeBookings = {
 
 /** Faux Stripe : sessions Checkout en mémoire, que le test marque payées ou expirées. */
 const stripe = {
+  publishableKey: "pk_test_site",
   sessions: new Map(),
   refunds: [],
   down: false,
@@ -44,7 +45,7 @@ const stripe = {
     if (this.down) throw new HttpError(502, "Stripe ne répond pas");
     const id = `cs_test_${this.sessions.size + 1}`;
     this.sessions.set(id, { id, request, paid: false, expired: false, paymentIntent: null });
-    return { id, url: `https://checkout.stripe.com/c/pay/${id}` };
+    return { id, clientSecret: `${id}_secret_x` };
   },
   async getCheckout(id) {
     if (this.down) throw new HttpError(502, "Stripe ne répond pas");
@@ -141,7 +142,8 @@ describe("paiement par Stripe Checkout", () => {
 
     const opened = await checkout("abcd2345");
     assert.equal(opened.statusCode, 200);
-    assert.match(opened.json().url, /^https:\/\/checkout\.stripe\.com\//);
+    // Le site reçoit de quoi afficher le formulaire Stripe dans sa page, et rien de secret.
+    assert.deepEqual(opened.json(), { clientSecret: "cs_test_1_secret_x", publishableKey: "pk_test_site" });
 
     const { request } = stripe.sessions.get("cs_test_1");
     assert.equal(request.reference, "ABCD2345");
@@ -150,7 +152,7 @@ describe("paiement par Stripe Checkout", () => {
       request.lines.map(({ name, quantity, unitAmountCents }) => [name, quantity, unitAmountCents]),
       [["Tout va très bien, Tarif plein", 2, 2900], ["Tout va très bien, Tarif réduit", 1, 1900]],
     );
-    assert.equal(request.successUrl, "http://site.test/reservations/ABCD2345?paiement=retour");
+    assert.equal(request.returnUrl, "http://site.test/reservations/ABCD2345?paiement=retour");
     assert.equal((await state("ABCD2345")).json().status, "PENDING");
 
     stripe.pay("cs_test_1");
@@ -302,6 +304,9 @@ describe("paiement par Stripe Checkout", () => {
     assert.throws(() => assertTestKey("sk_live_123"));
     assert.throws(() => assertTestKey("rk_live_123"));
     assert.doesNotThrow(() => assertTestKey("sk_test_123"));
+    assert.throws(() => assertPublishableTestKey("pk_live_123"));
+    assert.throws(() => assertPublishableTestKey(""));
+    assert.doesNotThrow(() => assertPublishableTestKey("pk_test_123"));
   });
 
   test("sondes de santé", async () => {

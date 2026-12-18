@@ -8,6 +8,13 @@ export function assertTestKey(key) {
   }
 }
 
+/** La clé publiable, envoyée au navigateur pour afficher le formulaire Stripe dans le site : de test elle aussi. */
+export function assertPublishableTestKey(key) {
+  if (!/^pk_test_/.test(key ?? "")) {
+    throw new Error("STRIPE_PUBLISHABLE_KEY doit être une clé publiable de test (pk_test_…)");
+  }
+}
+
 /** Traduit une erreur du SDK Stripe en message utile, et la garde dans les logs. */
 const unavailable = (error) => {
   console.error(JSON.stringify({ level: 50, msg: "Erreur Stripe", type: error?.type, code: error?.code, message: error?.message }));
@@ -25,9 +32,13 @@ const unavailable = (error) => {
   }
 };
 
-/** Ce que le service attend d'un prestataire de paiement : ici Stripe Checkout, remplaçable dans les tests. */
-export function stripeGateway(secretKey) {
+/**
+ * Ce que le service attend d'un prestataire de paiement : ici Stripe Checkout intégré à la page du site
+ * (le formulaire de carte vient de Stripe, dans un cadre sécurisé), remplaçable dans les tests.
+ */
+export function stripeGateway(secretKey, publishableKey) {
   assertTestKey(secretKey);
+  assertPublishableTestKey(publishableKey);
   const stripe = new Stripe(secretKey, {
     maxNetworkRetries: 2,
     timeout: 10_000,
@@ -52,12 +63,19 @@ export function stripeGateway(secretKey) {
   }
 
   return {
-    async createCheckout({ reference, customer, lines, successUrl, cancelUrl }) {
+    publishableKey,
+
+    async createCheckout({ reference, customer, lines, returnUrl }) {
       try {
         const customerId = await upsertCustomer(customer);
         const session = await stripe.checkout.sessions.create(
           {
             mode: "payment",
+            // Formulaire Stripe affiché dans notre page : le client ne quitte pas le site.
+            ui_mode: "embedded_page",
+            // Carte : la page est rafraîchie sur place. Seuls les moyens qui l'exigent repassent par return_url.
+            redirect_on_completion: "if_required",
+            return_url: returnUrl,
             customer: customerId,
             client_reference_id: reference,
             metadata: { reference, client: customer.name },
@@ -69,13 +87,11 @@ export function stripeGateway(secretKey) {
               quantity,
               price_data: { currency: "eur", unit_amount: unitAmountCents, product_data: { name, description } },
             })),
-            success_url: successUrl,
-            cancel_url: cancelUrl,
             expires_at: Math.floor(Date.now() / 1000) + 30 * 60,
             locale: "fr",
           },
         );
-        return { id: session.id, url: session.url };
+        return { id: session.id, clientSecret: session.client_secret };
       } catch (error) {
         throw unavailable(error);
       }

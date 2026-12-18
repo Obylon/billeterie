@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import {
+  type Checkout,
   cancelBooking,
   findBooking,
   getPayment,
@@ -12,6 +13,7 @@ import {
 } from "@/lib/booking";
 
 export type LookupState = { error?: string };
+export type PayState = { error?: string; checkout?: Checkout };
 
 export async function lookup(_: LookupState, form: FormData): Promise<LookupState> {
   const reference = String(form.get("reference") ?? "").trim().toUpperCase();
@@ -53,9 +55,9 @@ export async function refund(reference: string, _: LookupState): Promise<LookupS
   redirect(`/reservations/${reference}`);
 }
 
-/** Ouvre une session Stripe Checkout et y envoie le navigateur : la carte se saisit chez Stripe. */
-export async function pay(reference: string, _: LookupState): Promise<LookupState> {
+/** Ouvre une session Stripe Checkout, affichée ensuite dans la page : le client ne quitte pas le site. */
+export async function pay(reference: string, _: PayState): Promise<PayState> {
   const result = await startCheckout(reference, await emailFor(reference));
   if (!result.ok) return { error: result.message };
-  redirect(result.value.url);
+  return { checkout: result.value };
 }

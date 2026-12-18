@@ -2,7 +2,7 @@ name: billetterie
 
 # docker compose pull && docker compose up    images publiées sur GitHub (TAG=sha-xxxxxxx pour une version précise)
 # docker compose up --build                    images reconstruites depuis le code local
-# Paiement en ligne : mettre STRIPE_SECRET_KEY=sk_test_... dans un fichier .env à côté de ce fichier (ignoré par git).
+# Paiement en ligne : mettre STRIPE_SECRET_KEY=sk_test_... et STRIPE_PUBLISHABLE_KEY=pk_test_... dans un fichier .env à côté de ce fichier (ignoré par git).
 
 services:
   postgres:
@@ -87,6 +87,7 @@ services:
       NOTIFICATION_URL: http://notification-service:8084
       SITE_URL: http://localhost:3000
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:-}
     ports: ["127.0.0.1:8083:8083"]
     depends_on:
       payment-db: { condition: service_healthy }

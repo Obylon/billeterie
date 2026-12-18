@@ -122,8 +122,10 @@ const json = (body: unknown) => ({ method: "POST", body: JSON.stringify(body) })
 
 export const getPayment = (reference: string, email: string) =>
   call<Payment>(`/payment/bookings/${ref(reference)}?email=${mail(email)}`, undefined, 15_000);
+/** De quoi afficher le formulaire Stripe dans la page : rien de secret (clé publiable, secret de cette seule session). */
+export type Checkout = { clientSecret: string; publishableKey: string };
 export const startCheckout = (reference: string, email: string) =>
-  call<{ url: string }>(`/payment/bookings/${ref(reference)}/checkout`, json({ email: email.trim() }), PAYMENT_TIMEOUT);
+  call<Checkout>(`/payment/bookings/${ref(reference)}/checkout`, json({ email: email.trim() }), PAYMENT_TIMEOUT);
 export const refundPayment = (reference: string, email: string) =>
   call<Payment>(`/payment/bookings/${ref(reference)}/refund`, json({ email: email.trim() }), PAYMENT_TIMEOUT);
 

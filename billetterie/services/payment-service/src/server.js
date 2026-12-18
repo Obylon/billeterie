@@ -13,17 +13,20 @@ const config = {
   notificationUrl: env.NOTIFICATION_URL ?? "",
   siteUrl: (env.SITE_URL ?? "http://localhost:3000").replace(/\/$/, ""),
   stripeKey: env.STRIPE_SECRET_KEY ?? "",
+  stripePublishableKey: env.STRIPE_PUBLISHABLE_KEY ?? "",
 };
 
+// Les deux clés vont ensemble : la secrète pour le serveur, la publiable pour le formulaire dans la page.
+const online = Boolean(config.stripeKey && config.stripePublishableKey);
 const pool = createPool(config);
 const app = buildApp({
   pool,
   bookings: bookingClient(config.bookingUrl),
   notifications: notificationClient(config.notificationUrl, { warn: (...args) => app.log.warn(...args) }),
-  gateway: config.stripeKey ? stripeGateway(config.stripeKey) : null,
+  gateway: online ? stripeGateway(config.stripeKey, config.stripePublishableKey) : null,
   siteUrl: config.siteUrl,
 });
-if (!config.stripeKey) app.log.warn("STRIPE_SECRET_KEY absente : le paiement en ligne est désactivé");
+if (!online) app.log.warn("STRIPE_SECRET_KEY ou STRIPE_PUBLISHABLE_KEY absente : le paiement en ligne est désactivé");
 
 await migrate(pool, app.log);
 await app.listen({ host: "0.0.0.0", port: config.port });

@@ -51,6 +51,17 @@ variable "stripe_secret_key" {
   }
 }
 
+variable "stripe_publishable_key" {
+  description = "Clé publiable Stripe de TEST (pk_test_…), qui va avec la clé secrète : le site s'en sert pour afficher le paiement dans sa page."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.stripe_publishable_key == "" || can(regex("^pk_test_", var.stripe_publishable_key))
+    error_message = "Seule une clé publiable Stripe de test (pk_test_…) est acceptée."
+  }
+}
+
 variable "site_url" {
   description = "Adresse publique du site, où Stripe renvoie le client après paiement."
   type        = string

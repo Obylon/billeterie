@@ -4,5 +4,6 @@ image             = "192.168.253.11:5000/billetterie/payment-service:0.1.0"
 # Image publiée par GitHub Actions (tag : branche, sha-<commit> ou version) :
 # image           = "ghcr.io/obylon/billeterie/payment-service:latest"
 # Clé secrète de TEST, tableau de bord Stripe en mode test, Développeurs, Clés API :
-stripe_secret_key = "sk_test_..."
+stripe_secret_key      = "sk_test_..."
+stripe_publishable_key = "pk_test_..."
 # site_url        = "http://billetterie.local:30080"

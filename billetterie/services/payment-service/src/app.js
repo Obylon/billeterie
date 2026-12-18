@@ -180,7 +180,8 @@ export function buildApp({ pool, bookings, notifications, gateway, siteUrl, now 
     return { reference: ref, status };
   });
 
-  // Ouvre une session Stripe Checkout : le client paie sur la page de Stripe, jamais sur notre site.
+  // Ouvre une session Stripe Checkout intégrée : le site affiche le formulaire de Stripe dans sa page.
+  // La carte est saisie dans le cadre de Stripe : elle ne passe jamais par nos serveurs.
   app.post("/api/payment/bookings/:reference/checkout", { schema: { params, body: emailBody } }, async (request) => {
     const stripe = requireGateway();
     const mail = request.body.email;
@@ -207,15 +208,14 @@ export function buildApp({ pool, bookings, notifications, gateway, siteUrl, now 
         quantity,
         unitAmountCents: unitPriceCents,
       })),
-      successUrl: `${back}?paiement=retour`,
-      cancelUrl: `${back}?paiement=abandon`,
+      returnUrl: `${back}?paiement=retour`,
     });
     await pool.query(
       `INSERT INTO payment (booking_reference, amount_cents, status, checkout_session_id, customer_email, hold_expires_at)
        VALUES ($1, $2, 'PENDING', $3, $4, $5)`,
       [booking.reference, booking.totalCents, session.id, mail.toLowerCase(), booking.expiresAt ?? null],
     );
-    return { url: session.url };
+    return { clientSecret: session.clientSecret, publishableKey: stripe.publishableKey };
   });
 
   // Rembourse une réservation annulée. Stripe ne rembourse qu'une fois grâce à la clé d'idempotence.

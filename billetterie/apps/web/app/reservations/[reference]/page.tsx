@@ -96,7 +96,6 @@ export default async function BookingPage({ params, searchParams }: PageProps<"/
         {query.paiement === "retour" && holding && (paying || paid) && (
           <p className="notice">Stripe confirme votre paiement… <a href={`/reservations/${reference}?paiement=retour`}>Actualiser</a></p>
         )}
-        {query.paiement === "abandon" && holding && <p className="notice">Paiement abandonné : rien n'a été débité, vous pouvez réessayer tant que le délai court.</p>}
         {query.remboursement === "echec" && (
           <p className="notice notice-error">La réservation est annulée, mais le remboursement n'a pas abouti. Réessayez ci-dessous.</p>
         )}

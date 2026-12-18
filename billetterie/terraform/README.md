@@ -91,13 +91,14 @@ Knative doit être installé avant le premier `apply` de ce projet (rôle Ansibl
 
 ## Paiement Stripe et e-mails
 
-La clé secrète Stripe **de test** va dans `billetterie/terraform/payment-service/terraform.tfvars` (ignoré par git) :
+Les clés Stripe **de test** (tableau de bord Stripe, Développeurs, Clés API) vont dans `billetterie/terraform/payment-service/terraform.tfvars` (ignoré par git) :
 
 ```hcl
-stripe_secret_key = "sk_test_..."
+stripe_secret_key      = "sk_test_..."
+stripe_publishable_key = "pk_test_..."
 ```
 
-Terraform la range dans le Secret `payment-stripe` ; une clé de production (`sk_live_`) est refusée. Sans clé, le site propose seulement de payer à la salle.
+Terraform range la clé secrète dans le Secret `payment-stripe` ; la clé publiable, qui n'a rien de secret, part au navigateur pour afficher le formulaire Stripe dans la page. Les clés de production (`sk_live_`, `pk_live_`) sont refusées. Sans clé, le site propose seulement de payer à la salle.
 
 Les e-mails arrivent dans Mailpit, sur `http://mail.billetterie.local:30080`, après avoir ajouté `192.168.253.12 mail.billetterie.local` au fichier hosts du poste.
 

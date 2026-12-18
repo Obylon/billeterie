@@ -1,4 +1,4 @@
-# Service de paiement (Node.js) : Stripe Checkout en mode test, base dans le Secret du projet payment-db.
+# Service de paiement (Node.js) : Stripe Checkout intégré au site, en mode test, base dans le Secret du projet payment-db.
 
 # La clé Stripe reste dans un Secret, jamais dans la définition du Deployment.
 resource "kubernetes_secret_v1" "stripe" {
@@ -27,6 +27,8 @@ module "app" {
     NOTIFICATION_URL = var.notification_url
     # Adresse publique du site : Stripe y renvoie le client après le paiement.
     SITE_URL = var.site_url
+    # Clé publiable (pk_test_…) : pas secrète, le navigateur s'en sert pour afficher le formulaire Stripe.
+    STRIPE_PUBLISHABLE_KEY = var.stripe_publishable_key
   }
 
   secret_env = {
