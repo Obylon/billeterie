@@ -1,7 +1,7 @@
 # Copier en terraform.tfvars (ignoré par git) et adapter.
 # kube_context = "kubernetes-admin@kubernetes"
 # dashboard_host    = "supervision.billetterie.local"
-# supervision_image = "192.168.253.11:5000/billetterie/supervision:0.8.3"
+# supervision_image = "192.168.253.11:5000/billetterie/supervision:0.8.4"
 # retention    = "7d"
 # storage_size = "5Gi"
 # Objectifs de disponibilité (SLA) : la liste complète et les valeurs par défaut sont dans variables.tf.

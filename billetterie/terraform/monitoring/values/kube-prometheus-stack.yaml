@@ -25,7 +25,7 @@ defaultRules:
 
 # Disponibilité et SLA. Une application est disponible quand au moins un de ses pods est prêt (sonde
 # readiness OK) ; la billetterie l'est quand toutes les applications du parcours d'achat le sont.
-# Une fonction Knative mise à zéro n'a pas de pod : ce temps ne compte ni pour ni contre elle.
+# Une fonction Knative mise à zéro n'a pas de pod : elle compte comme disponible, la première demande la rallume.
 # Un pod qui s'arrête (Knative le garde non prêt 30 s pour finir ses requêtes) ou qui démarre depuis moins
 # de 2 min n'est pas une panne : il est ignoré. Un pod devenu non prêt il y a moins de 90 s non plus : l'état
 # des pods est relu toutes les 30 s, l'arrêt d'un pod Knative peut apparaître avant sa suppression. Un pod
@@ -57,6 +57,9 @@ additionalPrometheusRulesMap:
                   "app", "$1", "label_app", "(.+)"
                 )
               )
+%{ for app in scale_to_zero ~}
+                or label_replace(vector(1), "app", "${app}", "", "")
+%{ endfor ~}
           - record: billetterie:application_up
             expr: |
               min(billetterie:app_up{app=~"${critical_apps}"})

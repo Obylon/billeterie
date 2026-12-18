@@ -31,7 +31,7 @@ variable "dashboard_host" {
 variable "supervision_image" {
   description = "Image du tableau de bord de supervision (apps/supervision), registre et tag compris."
   type        = string
-  default     = "192.168.253.11:5000/billetterie/supervision:0.8.3"
+  default     = "192.168.253.11:5000/billetterie/supervision:0.8.4"
 }
 
 variable "image_pull_secret" {
@@ -119,4 +119,10 @@ variable "controllable_apps" {
     condition     = alltrue([for kind in values(var.controllable_apps) : contains(["deployment", "statefulset"], kind)])
     error_message = "Chaque service doit être de type deployment ou statefulset."
   }
+}
+
+variable "scale_to_zero_apps" {
+  description = "Applications Knative éteintes quand personne ne s'en sert : sans pod, elles comptent comme disponibles (la première demande les rallume)."
+  type        = list(string)
+  default     = ["ticket"]
 }

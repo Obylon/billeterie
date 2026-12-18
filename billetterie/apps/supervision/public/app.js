@@ -292,11 +292,19 @@ function renderServices(d) {
     stateCell.append(
       pending ? badge("warning", "…", PENDING_TEXT[pending])
         : s.desired === 0 ? badge("none", "⏸", "Coupé")
+        : s.up === 1 && s.pods === 0 ? badge("good", "✓", "En veille")
         : s.up === 1 ? STATUS.up() : s.up === 0 ? STATUS.down() : STATUS.none(),
     );
 
     const sli = el("td");
-    sli.append(value(s.sli, fmt.sli, "Pas encore assez de mesures."));
+    const sliWrap = el("div", "cell-bar");
+    sliWrap.append(value(s.sli, fmt.sli, "Pas encore assez de mesures."));
+    // D'où vient le chiffre : le plus bas des deux SLI est retenu.
+    const parts = [];
+    if (s.avail !== null) parts.push(`dispo ${fmt.sli(s.avail)}`);
+    if (s.req !== null) parts.push(`requêtes ${fmt.sli(s.req)}`);
+    if (parts.length) sliWrap.append(el("span", "cell-sub", parts.join(" · ")));
+    sli.append(sliWrap);
     if (s.sli !== null && s.sla !== null && s.sli < s.sla) sli.classList.add("num-bad");
     const sla = el("td");
     sla.append(value(s.sla, fmt.sla, "Pas d'objectif défini."));

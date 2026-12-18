@@ -17,6 +17,7 @@ locals {
     sla           = var.sla_objectives
     critical_apps = join("|", var.critical_apps)
     critical      = length(var.critical_apps)
+    scale_to_zero = var.scale_to_zero_apps
   }
 }
 
