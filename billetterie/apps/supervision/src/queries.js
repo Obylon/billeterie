@@ -69,6 +69,8 @@ export function queries(ns, range) {
       avail: availApp,
       req: reqApp,
       sla: 'max by (app) (billetterie:sla_objective{app!="application"})',
+      // Pods demandés : 0 quand le service a été coupé.
+      desired: `label_replace(kube_deployment_spec_replicas{namespace="${ns}"}, "app", "$1", "deployment", "(.+)") or label_replace(kube_statefulset_replicas{namespace="${ns}"}, "app", "$1", "statefulset", "(.+)")`,
     },
     // Au total : parcours d'achat complet et requêtes reçues par la gateway.
     total: {

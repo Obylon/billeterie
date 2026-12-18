@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { snapshot } from "../src/snapshot.js";
 import { buildServer } from "../src/server.js";
 import { logQuery, queries, RANGES } from "../src/queries.js";
+import { controller, parseControlApps, REPLICAS_ANNOTATION } from "../src/kube.js";
 
 /** Faux Prometheus : répond selon la requête, via une table de correspondances. */
 function fakeProm(table, { fail = [] } = {}) {
@@ -183,11 +184,86 @@ describe("logQuery", () => {
   });
 });
 
+/** Faux Kubernetes : garde les objets en mémoire et applique les merge-patch. */
+function fakeKube(objects) {
+  const calls = [];
+  const merge = (target, patch) => {
+    for (const [k, v] of Object.entries(patch)) {
+      if (v && typeof v === "object") target[k] = merge(target[k] ?? {}, v);
+      else target[k] = v;
+    }
+    return target;
+  };
+  const api = async (method, path, body) => {
+    calls.push({ method, path, body });
+    const object = objects[path];
+    if (!object) throw new Error("not found");
+    if (method === "PATCH") merge(object, body);
+    return structuredClone(object);
+  };
+  return { api, calls };
+}
+
+describe("pilotage des services", () => {
+  test("liste autorisée lue depuis CONTROL_APPS, entrées invalides ignorées", () => {
+    assert.deepEqual(parseControlApps("web:deployment, booking-db:statefulset,bad:pod,Evil:deployment,,x"), {
+      web: "deployment",
+      "booking-db": "statefulset",
+    });
+  });
+
+  test("couper garde le nombre de pods, démarrer le remet", async () => {
+    const dep = "/apis/apps/v1/namespaces/billetterie/deployments/web";
+    const sts = "/apis/apps/v1/namespaces/billetterie/statefulsets/booking-db";
+    const kube = fakeKube({ [dep]: { metadata: {}, spec: { replicas: 2 } }, [sts]: { metadata: {}, spec: { replicas: 1 } } });
+    const c = controller({ api: kube.api, namespace: "billetterie", apps: { web: "deployment", "booking-db": "statefulset" } });
+
+    assert.deepEqual(await c.run("web", "stop"), { replicas: 0 });
+    const stopped = await kube.api("GET", dep);
+    assert.equal(stopped.spec.replicas, 0);
+    assert.equal(stopped.metadata.annotations[REPLICAS_ANNOTATION], "2");
+    // Couper deux fois ne perd pas le nombre d'avant.
+    await c.run("web", "stop");
+    assert.equal((await kube.api("GET", dep)).metadata.annotations[REPLICAS_ANNOTATION], "2");
+    assert.deepEqual(await c.run("web", "start"), { replicas: 2 });
+    assert.deepEqual(await c.run("web", "start"), { replicas: 2 });
+
+    await c.run("booking-db", "restart");
+    assert.match((await kube.api("GET", sts)).spec.template.metadata.annotations["kubectl.kubernetes.io/restartedAt"], /^\d{4}-/);
+  });
+
+  test("démarrer sans nombre gardé : 1 pod ; valeur absurde ignorée", async () => {
+    const dep = "/apis/apps/v1/namespaces/billetterie/deployments/web";
+    const kube = fakeKube({ [dep]: { metadata: { annotations: { [REPLICAS_ANNOTATION]: "5000" } }, spec: { replicas: 0 } } });
+    const c = controller({ api: kube.api, namespace: "billetterie", apps: { web: "deployment" } });
+    assert.deepEqual(await c.run("web", "start"), { replicas: 1 });
+  });
+
+  test("rien en dehors de la liste", async () => {
+    const kube = fakeKube({});
+    const c = controller({ api: kube.api, namespace: "billetterie", apps: { web: "deployment" } });
+    await assert.rejects(() => c.run("supervision", "stop"), { status: 404 });
+    await assert.rejects(() => c.run("constructor", "stop"), { status: 404 });
+    await assert.rejects(() => c.run("web", "delete"), { status: 400 });
+    assert.equal(kube.calls.length, 0);
+  });
+});
+
 describe("serveur", () => {
   let server, base;
   const logsCalls = [];
+  const controlCalls = [];
   before(async () => {
     server = buildServer({
+      control: {
+        apps: ["web"],
+        async run(app, action) {
+          controlCalls.push([app, action]);
+          if (app !== "web") throw Object.assign(new Error("Service non pilotable"), { status: 404 });
+          return { replicas: action === "stop" ? 0 : 1 };
+        },
+      },
+      log: () => {},
       prom: fakeProm(TABLE),
       logs: { async lines(query, since, limit) { logsCalls.push({ query, since, limit }); return [{ time: 1, app: "web", level: "info", line: "ok" }]; } },
       namespace: "billetterie", user: "admin", password: "s3cret", refreshMs: 200,
@@ -208,6 +284,26 @@ describe("serveur", () => {
     assert.equal(wrong.status, 401);
     const other = await fetch(`${base}/`, { headers: { Authorization: "Bearer x" } });
     assert.equal(other.status, 401);
+  });
+
+  test("couper un service : mot de passe, en-tête maison et même origine exigés", async () => {
+    const post = (path, headers = {}) => fetch(`${base}${path}`, { method: "POST", headers: { ...auth, "X-Supervision": "1", ...headers } });
+    assert.equal((await fetch(`${base}/api/services/web/stop`, { method: "POST", headers: { "X-Supervision": "1" } })).status, 401);
+    assert.equal((await fetch(`${base}/api/services/web/stop`, { method: "POST", headers: auth })).status, 403);
+    assert.equal((await post("/api/services/web/stop", { Origin: "http://evil.example" })).status, 403);
+    assert.equal((await post("/api/services/web/stop", { "Sec-Fetch-Site": "cross-site" })).status, 403);
+    assert.equal(controlCalls.length, 0);
+
+    const ok = await post("/api/services/web/stop", { Origin: base });
+    assert.equal(ok.status, 200);
+    assert.deepEqual(await ok.json(), { app: "web", action: "stop", replicas: 0 });
+    assert.equal((await post("/api/services/mailpit/stop")).status, 404);
+    assert.equal((await post("/api/services/web/delete")).status, 405);
+    assert.equal((await fetch(`${base}/api/services/web/stop`, { headers: auth })).status, 404);
+    assert.deepEqual(controlCalls, [["web", "stop"], ["mailpit", "stop"]]);
+
+    const snap = await (await fetch(`${base}/api/snapshot`, { headers: auth })).json();
+    assert.deepEqual(snap.controllable, ["web"]);
   });
 
   test("/api/snapshot, période inconnue ramenée à 1h, en-têtes de sécurité", async () => {

@@ -49,6 +49,7 @@ export async function snapshot({ prom, namespace, range, rangeSeconds, now = () 
       app,
       up: num(s.up[app]),
       pods: num(s.pods[app]) ?? 0,
+      desired: num(s.desired[app]),
       podsReady: num(s.podsReady[app]) ?? 0,
       restarts: Math.round(num(s.restarts[app]) ?? 0),
       cpu: num(s.cpu[app]),

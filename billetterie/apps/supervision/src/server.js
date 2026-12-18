@@ -5,6 +5,7 @@ import { extname, join } from "node:path";
 import { RANGES, logQuery } from "./queries.js";
 import { loki, prometheus } from "./sources.js";
 import { snapshot } from "./snapshot.js";
+import { controller, kubeApi, parseControlApps } from "./kube.js";
 
 const env = process.env;
 const config = {
@@ -15,6 +16,7 @@ const config = {
   user: env.DASHBOARD_USER ?? "admin",
   password: env.DASHBOARD_PASSWORD ?? "",
   refreshMs: Number(env.REFRESH_MS ?? 5000),
+  controlApps: parseControlApps(env.CONTROL_APPS),
 };
 
 const PUBLIC = join(import.meta.dirname, "..", "public");
@@ -24,14 +26,18 @@ const APP_NAME = /^[a-z0-9][a-z0-9-]{0,62}$/;
 
 /**
  * @param deps.prom / deps.logs sources de données (remplaçables dans les tests)
+ * @param deps.control services qu'on peut couper / démarrer / redémarrer (absent : boutons masqués)
  */
-export function buildServer({ prom, logs, namespace, user, password, refreshMs = 5000 }) {
+export function buildServer({ prom, logs, namespace, user, password, refreshMs = 5000, control = null, log = console.log }) {
   // Un calcul par période, partagé par tous les onglets ouverts pendant quelques secondes.
   const cache = new Map();
   function current(range) {
     const hit = cache.get(range);
     if (hit && Date.now() - hit.at < refreshMs - 500) return hit.promise;
-    const promise = snapshot({ prom, namespace, range, rangeSeconds: RANGES[range] });
+    const promise = snapshot({ prom, namespace, range, rangeSeconds: RANGES[range] }).then((data) => ({
+      ...data,
+      controllable: control?.apps ?? [],
+    }));
     cache.set(range, { at: Date.now(), promise });
     promise.catch(() => cache.delete(range));
     return promise;
@@ -61,6 +67,28 @@ export function buildServer({ prom, logs, namespace, user, password, refreshMs =
     if (!authorized(request)) {
       response.writeHead(401, { "WWW-Authenticate": 'Basic realm="Supervision billetterie", charset="UTF-8"' });
       return response.end();
+    }
+
+    // Couper / démarrer / redémarrer un service. Le navigateur envoie le mot de passe tout seul : une
+    // autre page ne doit pas pouvoir le faire à notre place, d'où l'en-tête maison et l'origine vérifiée.
+    const action = url.pathname.match(/^\/api\/services\/([a-z0-9-]+)\/(stop|start|restart)$/);
+    if (action && request.method === "POST") {
+      const origin = request.headers.origin;
+      const sameOrigin = !origin || origin === `http://${request.headers.host}` || origin === `https://${request.headers.host}`;
+      if (request.headers["x-supervision"] !== "1" || !sameOrigin || request.headers["sec-fetch-site"] === "cross-site") {
+        return send(response, 403, { error: "Requête refusée" });
+      }
+      if (!control) return send(response, 501, { error: "Le pilotage des services n'est pas activé" });
+      const [, app, verb] = action;
+      try {
+        const result = await control.run(app, verb);
+        cache.clear();
+        log(JSON.stringify({ level: "info", msg: "action sur un service", app, action: verb, ...result }));
+        return send(response, 200, { app, action: verb, ...result });
+      } catch (error) {
+        log(JSON.stringify({ level: "error", msg: "action refusée ou en échec", app, action: verb, error: error.message }));
+        return send(response, error.status ?? 502, { error: error.status ? error.message : `Kubernetes : ${error.message}` });
+      }
     }
     if (request.method !== "GET") return send(response, 405, { error: "Méthode non permise" });
 
@@ -123,6 +151,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     user: config.user,
     password: config.password,
     refreshMs: config.refreshMs,
+    control: Object.keys(config.controlApps).length
+      ? controller({ api: kubeApi(), namespace: config.namespace, apps: config.controlApps })
+      : null,
   });
   server.listen(config.port, () => console.log(`Supervision sur le port ${config.port}`));
   for (const signal of ["SIGTERM", "SIGINT"]) process.once(signal, () => server.close(() => process.exit(0)));

@@ -99,3 +99,9 @@ variable "monitoring_namespace" {
   type        = string
   default     = "monitoring"
 }
+
+variable "service_account" {
+  description = "Compte de service Kubernetes des pods, avec son jeton monté ; null : aucun accès à l'API Kubernetes."
+  type        = string
+  default     = null
+}

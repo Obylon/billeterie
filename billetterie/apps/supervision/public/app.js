@@ -24,6 +24,8 @@ const LEVELS = {
 };
 
 const label = (app) => LABELS[app] ?? app;
+// Le parcours d'achat : couper l'un d'eux empêche de réserver ou de payer.
+const CRITICAL = new Set(["web", "api-gateway", "catalog-service", "booking-service", "payment-service", "catalog-db", "booking-db", "payment-db"]);
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => {
   const node = document.createElement(tag);
@@ -97,7 +99,7 @@ function setBar(bar, ratio, cls) {
 }
 
 // ---------------------------------------------------------------- état
-const state = { range: "1h", data: null, receivedAt: 0, connected: false, source: null, selectedApp: "" };
+const state = { range: "1h", data: null, receivedAt: 0, connected: false, source: null, selectedApp: "", pending: {} };
 
 // ---------------------------------------------------------------- flux en direct
 function connect() {
@@ -188,6 +190,14 @@ function renderVerdict(d) {
     detail = t.up === 0
       ? "Le parcours d'achat est interrompu : les clients ne peuvent plus réserver ou payer."
       : "Le parcours d'achat fonctionne toujours, mais ce service ne répond plus.";
+  } else if (d.services.some((s) => s.desired === 0)) {
+    const stopped = d.services.filter((s) => s.desired === 0);
+    status = "warning";
+    icon = "⏸";
+    title = `${stopped.length === 1 ? "Service coupé" : "Services coupés"} : ${stopped.map((s) => label(s.app)).join(", ")}`;
+    detail = stopped.some((s) => CRITICAL.has(s.app))
+      ? "Le parcours d'achat est interrompu tant qu'il reste coupé. Cliquez « Démarrer » dans le tableau des services pour le relancer."
+      : "Coupé volontairement. Cliquez « Démarrer » dans le tableau des services pour le relancer.";
   } else if (d.nodes?.some((n) => nodeLevel(n) === "critical")) {
     const full = d.nodes.filter((n) => nodeLevel(n) === "critical").map((n) => n.name);
     status = "warning";
@@ -261,7 +271,7 @@ function renderNowTiles(d) {
 
 function renderServices(d) {
   const rows = [...d.services].sort((a, b) => {
-    const rank = (s) => (s.up === 0 ? 0 : s.sli !== null && s.sla !== null && s.sli < s.sla ? 1 : 2);
+    const rank = (s) => (s.up === 0 ? 0 : s.desired === 0 ? 1 : s.sli !== null && s.sla !== null && s.sli < s.sla ? 2 : 3);
     return rank(a) - rank(b) || label(a.app).localeCompare(label(b.app), "fr");
   });
   const noHttp = "Pas de donnée : ce service n'expose pas ses requêtes.";
@@ -277,7 +287,13 @@ function renderServices(d) {
     const name = el("td");
     name.append(el("span", "svc-name", label(s.app)), el("span", "svc-id", s.app));
     const stateCell = el("td");
-    stateCell.append(s.up === 1 ? STATUS.up() : s.up === 0 ? STATUS.down() : STATUS.none());
+    const pending = pendingAction(s);
+    if (s.desired === 0) tr.classList.add("is-stopped");
+    stateCell.append(
+      pending ? badge("warning", "…", PENDING_TEXT[pending])
+        : s.desired === 0 ? badge("none", "⏸", "Coupé")
+        : s.up === 1 ? STATUS.up() : s.up === 0 ? STATUS.down() : STATUS.none(),
+    );
 
     const sli = el("td");
     sli.append(value(s.sli, fmt.sli, "Pas encore assez de mesures."));
@@ -326,7 +342,23 @@ function renderServices(d) {
     const p95 = el("td");
     p95.append(value(s.p95, fmt.ms, s.rps === null ? noHttp : "Pas de requête en ce moment."));
 
-    tr.append(name, stateCell, sli, sla, kept, budget, pods, restarts, cpu, memory, rps, errors, p95);
+    const actions = el("td");
+    const group = el("div", "actions");
+    actions.append(group);
+    if ((d.controllable ?? []).includes(s.app)) {
+      const button = (action, text, cls = "") => {
+        const b = el("button", `btn btn-small ${cls}`, text);
+        b.type = "button";
+        b.dataset.action = action;
+        b.disabled = Boolean(pending);
+        b.setAttribute("aria-label", `${text} : ${label(s.app)}`);
+        return b;
+      };
+      if (s.desired === 0) group.append(button("start", "Démarrer", "btn-main"));
+      else group.append(button("restart", "Redémarrer"), button("stop", "Couper", "btn-danger"));
+    }
+
+    tr.append(name, stateCell, actions, sli, sla, kept, budget, pods, restarts, cpu, memory, rps, errors, p95);
     return tr;
   }));
 }
@@ -426,15 +458,96 @@ function selectApp(app) {
 }
 $("services-body").addEventListener("click", (event) => {
   const tr = event.target.closest("tr[data-app]");
+  const button = event.target.closest("button[data-action]");
+  if (button && tr) return askAction(tr.dataset.app, button.dataset.action);
   if (tr) selectApp(tr.dataset.app);
 });
 $("services-body").addEventListener("keydown", (event) => {
+  if (event.target.closest("button")) return;
   const tr = event.target.closest("tr[data-app]");
   if (tr && (event.key === "Enter" || event.key === " ")) {
     event.preventDefault();
     selectApp(tr.dataset.app);
   }
 });
+
+// ---------------------------------------------------------------- couper / démarrer / redémarrer
+const PENDING_TEXT = { stop: "Arrêt en cours…", start: "Démarrage…", restart: "Redémarrage…" };
+const ACTIONS = {
+  stop: {
+    title: (app) => `Couper ${label(app)} ?`,
+    text: "Tous ses pods vont s'arrêter. Il reste coupé jusqu'à ce que vous cliquiez « Démarrer » (un terraform apply de ce service le relance aussi).",
+    ok: "Couper",
+    cls: "btn-danger",
+  },
+  start: {
+    title: (app) => `Démarrer ${label(app)} ?`,
+    text: "Ses pods sont relancés, avec le même nombre qu'avant l'arrêt. Il faut compter jusqu'à une minute avant qu'il soit prêt.",
+    ok: "Démarrer",
+    cls: "btn-main",
+  },
+  restart: {
+    title: (app) => `Redémarrer ${label(app)} ?`,
+    text: "Ses pods sont remplacés un par un : avec 2 pods ou plus, le service reste disponible pendant l'opération.",
+    ok: "Redémarrer",
+    cls: "btn-main",
+  },
+};
+
+/** Une action vient d'être lancée : on l'affiche jusqu'à ce que les mesures la montrent (1 min au plus). */
+function pendingAction(s) {
+  const p = state.pending[s.app];
+  if (!p) return null;
+  const done = p.action === "stop" ? s.desired === 0 : p.action === "start" ? s.desired > 0 && s.up === 1 : s.up === 1 && Date.now() - p.at > 15_000;
+  if (done || Date.now() - p.at > 60_000) {
+    delete state.pending[s.app];
+    return null;
+  }
+  return p.action;
+}
+
+function actionMessage(text, kind = "") {
+  const node = $("action-msg");
+  node.hidden = !text;
+  node.className = `action-msg ${kind}`;
+  node.textContent = text;
+}
+
+function askAction(app, action) {
+  const spec = ACTIONS[action];
+  const dialog = $("confirm");
+  $("confirm-title").textContent = spec.title(app);
+  $("confirm-text").textContent = spec.text;
+  const warn = $("confirm-warn");
+  warn.hidden = !(action === "stop" && CRITICAL.has(app));
+  warn.textContent = "Ce service fait partie du parcours d'achat : tant qu'il est coupé, les clients ne peuvent plus réserver ou payer, et la panne compte dans le SLI.";
+  const ok = $("confirm-ok");
+  ok.textContent = spec.ok;
+  ok.className = `btn ${spec.cls}`;
+  dialog.returnValue = "";
+  dialog.onclose = () => {
+    if (dialog.returnValue === "ok") runAction(app, action);
+  };
+  dialog.showModal();
+  dialog.querySelector('button[value="cancel"]').focus();
+}
+
+async function runAction(app, action) {
+  state.pending[app] = { action, at: Date.now() };
+  if (state.data) renderServices(state.data);
+  actionMessage(`${ACTIONS[action].ok} : ${label(app)}…`);
+  try {
+    const response = await fetch(`/api/services/${encodeURIComponent(app)}/${action}`, { method: "POST", headers: { "X-Supervision": "1" } });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(body.error ?? `HTTP ${response.status}`);
+    const done = { stop: "coupé", start: "démarré", restart: "redémarré" }[action];
+    actionMessage(`${label(app)} : ${done}. Le tableau se met à jour dans quelques secondes.`, "good");
+  } catch (error) {
+    delete state.pending[app];
+    if (state.data) renderServices(state.data);
+    actionMessage(`Impossible : ${error.message}`, "critical");
+  }
+}
 
 // ---------------------------------------------------------------- frise de disponibilité
 function timeFormatter(rangeSeconds) {

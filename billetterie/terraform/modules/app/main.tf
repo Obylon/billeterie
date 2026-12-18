@@ -62,7 +62,9 @@ resource "kubernetes_deployment_v1" "this" {
       }
 
       spec {
-        automount_service_account_token = false
+        # Pas de jeton Kubernetes dans les pods, sauf compte de service demandé (le tableau de bord).
+        automount_service_account_token = var.service_account != null
+        service_account_name            = var.service_account
         # Évite les variables d'environnement héritées des Services du namespace.
         enable_service_links = false
 

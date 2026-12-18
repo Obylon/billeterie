@@ -99,3 +99,24 @@ variable "critical_apps" {
   type        = list(string)
   default     = ["web", "api-gateway", "catalog-service", "booking-service", "payment-service", "catalog-db", "booking-db", "payment-db"]
 }
+
+variable "controllable_apps" {
+  description = "Services que le tableau de bord peut couper, démarrer et redémarrer, avec leur type (deployment ou statefulset)."
+  type        = map(string)
+  default = {
+    "web"                  = "deployment"
+    "api-gateway"          = "deployment"
+    "catalog-service"      = "deployment"
+    "booking-service"      = "deployment"
+    "payment-service"      = "deployment"
+    "notification-service" = "deployment"
+    "mailpit"              = "deployment"
+    "catalog-db"           = "statefulset"
+    "booking-db"           = "statefulset"
+    "payment-db"           = "statefulset"
+  }
+  validation {
+    condition     = alltrue([for kind in values(var.controllable_apps) : contains(["deployment", "statefulset"], kind)])
+    error_message = "Chaque service doit être de type deployment ou statefulset."
+  }
+}

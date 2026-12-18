@@ -75,14 +75,17 @@
     <section class="block" aria-labelledby="h-services">
       <div class="block-head">
         <h2 id="h-services">Services</h2>
-        <p class="help">Une ligne par service. Les services en panne apparaissent en premier. Cliquez une ligne pour voir ses logs.</p>
+        <p class="help">Une ligne par service. Les services en panne apparaissent en premier. Cliquez une ligne pour voir ses logs.
+          <strong>Couper</strong> arrête tous les pods du service, <strong>Démarrer</strong> les relance, <strong>Redémarrer</strong> les remplace un par un.</p>
       </div>
+      <p class="action-msg" id="action-msg" aria-live="polite" hidden></p>
       <div class="table-wrap">
         <table class="services">
           <thead>
             <tr>
               <th scope="col">Service</th>
               <th scope="col">État</th>
+              <th scope="col">Action</th>
               <th scope="col" title="Le plus bas des deux SLI : disponibilité et requêtes réussies">SLI</th>
               <th scope="col">SLA</th>
               <th scope="col">Engagement</th>
@@ -173,6 +176,17 @@
       <ol class="logs" id="logs" tabindex="0" aria-label="Lignes de logs"></ol>
     </section>
   </main>
+  <dialog class="confirm" id="confirm" aria-labelledby="confirm-title">
+    <form method="dialog">
+      <h2 id="confirm-title"></h2>
+      <p id="confirm-text"></p>
+      <p class="confirm-warn" id="confirm-warn" hidden></p>
+      <div class="confirm-actions">
+        <button type="submit" value="cancel" class="btn">Annuler</button>
+        <button type="submit" value="ok" class="btn btn-main" id="confirm-ok"></button>
+      </div>
+    </form>
+  </dialog>
   <footer class="foot">Données : Prometheus (métriques) et Loki (logs), lues toutes les 5 secondes.</footer>
 </body>
 </html>

@@ -80,6 +80,49 @@ resource "kubernetes_secret_v1" "dashboard" {
   }
 }
 
+# Le tableau de bord peut couper, démarrer et redémarrer les services de la billetterie : lire et modifier
+# leur Deployment ou StatefulSet, ceux de la liste seulement (resourceNames), dans le seul namespace billetterie.
+resource "kubernetes_service_account_v1" "supervision" {
+  metadata {
+    name      = "supervision"
+    namespace = kubernetes_namespace_v1.monitoring.metadata[0].name
+  }
+  automount_service_account_token = false
+}
+
+resource "kubernetes_role_v1" "supervision_control" {
+  metadata {
+    name      = "supervision-control"
+    namespace = var.app_namespace
+  }
+  dynamic "rule" {
+    for_each = { for kind in distinct(values(var.controllable_apps)) : kind => [for app, k in var.controllable_apps : app if k == kind] }
+    content {
+      api_groups     = ["apps"]
+      resources      = ["${rule.key}s"]
+      resource_names = rule.value
+      verbs          = ["get", "patch"]
+    }
+  }
+}
+
+resource "kubernetes_role_binding_v1" "supervision_control" {
+  metadata {
+    name      = "supervision-control"
+    namespace = var.app_namespace
+  }
+  role_ref {
+    api_group = "rbac.authorization.k8s.io"
+    kind      = "Role"
+    name      = kubernetes_role_v1.supervision_control.metadata[0].name
+  }
+  subject {
+    kind      = "ServiceAccount"
+    name      = kubernetes_service_account_v1.supervision.metadata[0].name
+    namespace = kubernetes_service_account_v1.supervision.metadata[0].namespace
+  }
+}
+
 module "supervision" {
   source = "../modules/app"
 
@@ -97,7 +140,10 @@ module "supervision" {
     APP_NAMESPACE  = var.app_namespace
     DASHBOARD_USER = "admin"
     REFRESH_MS     = "5000"
+    CONTROL_APPS   = join(",", [for app, kind in var.controllable_apps : "${app}:${kind}"])
   }
+
+  service_account = kubernetes_service_account_v1.supervision.metadata[0].name
 
   secret_env = {
     DASHBOARD_PASSWORD = { secret = kubernetes_secret_v1.dashboard.metadata[0].name, key = "DASHBOARD_PASSWORD" }
@@ -122,5 +168,5 @@ module "supervision" {
     class = var.ingress_class
   }
 
-  depends_on = [helm_release.prometheus, helm_release.loki]
+  depends_on = [helm_release.prometheus, helm_release.loki, kubernetes_role_binding_v1.supervision_control]
 }
